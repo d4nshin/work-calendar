@@ -1,17 +1,30 @@
 package com.example.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,17 +49,171 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.SimpleDate
 import com.example.ui.theme.LocalScheduleColors
+
+/**
+ * Optical refractive Liquid Glass surface renderer inspired by iOS 26 / Hyprland crystal pills:
+ * translucent smoky core + top inner caustic refraction highlight + asymmetric specular bevel rim.
+ */
+fun Modifier.liquidGlassSurface(
+    cornerRadius: Dp = 24.dp,
+    tint: Color = Color(0x2E161E2C),
+    highlightStrength: Float = 1f,
+): Modifier = this
+    .clip(RoundedCornerShape(cornerRadius))
+    .drawWithContent {
+        val radiusPx = cornerRadius.toPx().coerceAtMost(size.minDimension / 2f)
+        val cr = CornerRadius(radiusPx, radiusPx)
+        val h = highlightStrength.coerceIn(0.4f, 1.3f)
+
+        // 1. Base crystal translucent body
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.White.copy(alpha = 0.14f * h),
+                    0.18f to tint,
+                    0.82f to tint.copy(alpha = (tint.alpha * 1.15f).coerceAtMost(0.52f)),
+                    1.0f to Color.White.copy(alpha = 0.08f * h),
+                ),
+            ),
+            cornerRadius = cr,
+        )
+
+        // 2. Curved top-edge caustic refraction sheen (bent-light ribbon)
+        val causticHeight = (size.height * 0.24f).coerceIn(10.dp.toPx(), 26.dp.toPx())
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.34f * h),
+                    Color.White.copy(alpha = 0.10f * h),
+                    Color.Transparent,
+                ),
+                startY = 0f,
+                endY = causticHeight,
+            ),
+            topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+            size = Size(
+                width = (size.width - 2.dp.toPx()).coerceAtLeast(0f),
+                height = causticHeight.coerceAtMost(size.height),
+            ),
+            cornerRadius = CornerRadius(
+                (radiusPx - 1.dp.toPx()).coerceAtLeast(0f),
+                (radiusPx - 1.dp.toPx()).coerceAtLeast(0f),
+            ),
+        )
+
+        // 3. Subtle upper-right specular lens flare
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFFBAE6FD).copy(alpha = 0.16f * h),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.88f, size.height * 0.12f),
+                radius = size.maxDimension * 0.38f,
+            ),
+            radius = size.maxDimension * 0.38f,
+            center = Offset(size.width * 0.88f, size.height * 0.12f),
+        )
+
+        drawContent()
+
+        // 4. Inner refracted glass thickness rim
+        val innerInset = 1.6.dp.toPx()
+        val innerRadius = (radiusPx - innerInset).coerceAtLeast(0f)
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.White.copy(alpha = 0.36f * h),
+                    0.35f to Color.White.copy(alpha = 0.04f * h),
+                    0.75f to Color.Transparent,
+                    1.0f to Color.White.copy(alpha = 0.18f * h),
+                ),
+            ),
+            topLeft = Offset(innerInset, innerInset),
+            size = Size(
+                width = (size.width - innerInset * 2f).coerceAtLeast(0f),
+                height = (size.height - innerInset * 2f).coerceAtLeast(0f),
+            ),
+            cornerRadius = CornerRadius(innerRadius, innerRadius),
+            style = Stroke(width = 0.8.dp.toPx()),
+        )
+
+        // 5. Crisp asymmetric outer specular glass bevel border
+        val strokePx = 1.15.dp.toPx()
+        val halfStroke = strokePx / 2f
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.White.copy(alpha = 0.78f * h),
+                    0.26f to Color(0xFFE0F2FE).copy(alpha = 0.42f * h),
+                    0.52f to Color.White.copy(alpha = 0.14f * h),
+                    0.82f to Color.White.copy(alpha = 0.36f * h),
+                    1.0f to Color.White.copy(alpha = 0.62f * h),
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height),
+            ),
+            topLeft = Offset(halfStroke, halfStroke),
+            size = Size(
+                width = (size.width - strokePx).coerceAtLeast(0f),
+                height = (size.height - strokePx).coerceAtLeast(0f),
+            ),
+            cornerRadius = CornerRadius(
+                (radiusPx - halfStroke).coerceAtLeast(0f),
+                (radiusPx - halfStroke).coerceAtLeast(0f),
+            ),
+            style = Stroke(width = strokePx),
+        )
+    }
+
+/**
+ * Adds tactile spring press scale feedback to any interactive element.
+ */
+fun Modifier.springScaleClickable(
+    pressedScale: Float = 0.965f,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.58f,
+            stiffness = 520f,
+        ),
+        label = "press_scale",
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = androidx.compose.foundation.LocalIndication.current,
+            onClick = onClick,
+        )
+}
 
 @Composable
 fun AppCard(
@@ -54,36 +221,49 @@ fun AppCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalScheduleColors.current
-    val shape = RoundedCornerShape(if (colors.isLiquidGlass) 20.dp else 16.dp)
-    val borderStroke = if (colors.isLiquidGlass) {
-        BorderStroke(
-            width = 1.dp,
-            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.42f),
-                    Color.White.copy(alpha = 0.12f),
+    if (colors.isLiquidGlass) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .animateContentSize(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    )
                 )
-            ),
-        )
+                .liquidGlassSurface(
+                    cornerRadius = 26.dp,
+                    tint = Color(0x30161E2B),
+                    highlightStrength = 0.95f,
+                ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                content = content,
+            )
+        }
     } else {
-        BorderStroke(1.dp, colors.border)
-    }
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = shape,
-        color = colors.card,
-        shadowElevation = when {
-            colors.isLiquidGlass -> 0.dp
-            colors.isDark -> 4.dp
-            else -> 2.dp
-        },
-        border = borderStroke,
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            content = content,
-        )
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .animateContentSize(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    )
+                ),
+            shape = RoundedCornerShape(16.dp),
+            color = colors.card,
+            shadowElevation = if (colors.isDark) 4.dp else 2.dp,
+            border = BorderStroke(1.dp, colors.border),
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                content = content,
+            )
+        }
     }
 }
 
@@ -98,28 +278,50 @@ fun ActionPillButton(
     testTagName: String? = null,
 ) {
     val colors = LocalScheduleColors.current
-    val bgColor = if (isPrimary) colors.primary else colors.card
+    val corner = if (colors.isLiquidGlass) 22.dp else 11.dp
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            isPrimary && colors.isLiquidGlass -> colors.primary.copy(alpha = 0.85f)
+            isPrimary -> colors.primary
+            colors.isLiquidGlass -> Color(0x281A2434)
+            else -> colors.card
+        },
+        animationSpec = tween(180),
+        label = "pill_bg",
+    )
     val contentColor = when {
         isPrimary -> Color.White
         isDanger -> colors.danger
         else -> colors.text
     }
     val borderColor = when {
-        isPrimary -> colors.primary
-        isDanger -> colors.danger.copy(alpha = 0.4f)
+        isPrimary -> if (colors.isLiquidGlass) Color.White.copy(alpha = 0.55f) else colors.primary
+        isDanger -> colors.danger.copy(alpha = 0.48f)
         else -> colors.border
     }
 
-    val baseMod = modifier
-        .heightIn(min = 40.dp)
-        .clip(RoundedCornerShape(10.dp))
-        .background(bgColor)
-        .border(1.dp, borderColor, RoundedCornerShape(10.dp))
-        .clickable(onClick = onClick)
-        .padding(horizontal = 11.dp, vertical = 8.dp)
+    val surfaceMod = if (colors.isLiquidGlass && !isPrimary) {
+        modifier
+            .heightIn(min = 40.dp)
+            .liquidGlassSurface(
+                cornerRadius = corner,
+                tint = if (isDanger) Color(0x2E3F131E) else Color(0x2B192232),
+                highlightStrength = 0.82f,
+            )
+            .springScaleClickable(pressedScale = 0.95f, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    } else {
+        modifier
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(corner))
+            .background(bgColor)
+            .border(1.dp, borderColor, RoundedCornerShape(corner))
+            .springScaleClickable(pressedScale = 0.95f, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    }
 
     Row(
-        modifier = if (testTagName != null) baseMod.testTag(testTagName) else baseMod,
+        modifier = if (testTagName != null) surfaceMod.testTag(testTagName) else surfaceMod,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -155,35 +357,97 @@ fun SegmentedModeBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalScheduleColors.current
-    Row(
-        modifier = modifier
+    if (options.isEmpty()) return
+
+    val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
+    val outerCorner = if (colors.isLiquidGlass) 22.dp else 11.dp
+    val innerCorner = if (colors.isLiquidGlass) 19.dp else 8.dp
+
+    val containerMod = if (colors.isLiquidGlass) {
+        modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .liquidGlassSurface(
+                cornerRadius = outerCorner,
+                tint = Color(0x30121924),
+                highlightStrength = 0.78f,
+            )
+            .padding(3.dp)
+    } else {
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(outerCorner))
             .background(colors.cardSub)
-            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        options.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 38.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) colors.primary else Color.Transparent)
-                    .clickable { onSelect(index) }
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    color = if (selected) Color.White else colors.muted,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            .border(1.dp, colors.border, RoundedCornerShape(outerCorner))
+            .padding(3.dp)
+    }
+
+    BoxWithConstraints(modifier = containerMod.height(42.dp)) {
+        val segmentWidth = maxWidth / options.size
+        val indicatorOffset by animateDpAsState(
+            targetValue = segmentWidth * safeIndex,
+            animationSpec = spring(
+                dampingRatio = 0.78f,
+                stiffness = 440f,
+            ),
+            label = "segment_indicator_offset",
+        )
+
+        // Smooth sliding active pill indicator
+        Box(
+            modifier = Modifier
+                .offset(x = indicatorOffset)
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(innerCorner))
+                .background(
+                    if (colors.isLiquidGlass) {
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                colors.primary.copy(alpha = 0.92f),
+                                colors.primary.copy(alpha = 0.72f),
+                            )
+                        )
+                    } else {
+                        Brush.verticalGradient(listOf(colors.primary, colors.primary))
+                    }
                 )
+                .then(
+                    if (colors.isLiquidGlass) {
+                        Modifier.border(
+                            width = 0.9.dp,
+                            color = Color.White.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(innerCorner),
+                        )
+                    } else Modifier
+                ),
+        )
+
+        Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+            options.forEachIndexed { index, label ->
+                val selected = index == safeIndex
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) Color.White else colors.muted,
+                    animationSpec = tween(180),
+                    label = "segment_text_$index",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(innerCorner))
+                        .clickable { onSelect(index) }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        color = textColor,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -217,10 +481,14 @@ fun DatePickerFieldRow(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(if (colors.isLiquidGlass) 16.dp else 10.dp))
                     .background(colors.cardSub)
-                    .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-                    .clickable { showPicker = true }
+                    .border(
+                        1.dp,
+                        colors.border,
+                        RoundedCornerShape(if (colors.isLiquidGlass) 16.dp else 10.dp),
+                    )
+                    .springScaleClickable(pressedScale = 0.98f) { showPicker = true }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -303,7 +571,7 @@ fun CompactNumberField(
         keyboardOptions = KeyboardOptions(
             keyboardType = if (allowDecimal) KeyboardType.Decimal else KeyboardType.Number
         ),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(if (colors.isLiquidGlass) 14.dp else 10.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = colors.primary,
             unfocusedBorderColor = colors.border,

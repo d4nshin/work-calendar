@@ -42,15 +42,15 @@
         </receiver>
 
         <receiver
-            android:name=".system.CalendarMonthWidgetProvider"
+            android:name=".system.CompactScheduleWidgetProvider"
             android:exported="true"
-            android:label="@string/widget_month_label">
+            android:label="@string/widget_compact_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/work_schedule_month_widget_info" />
+                android:resource="@xml/work_schedule_compact_widget_info" />
         </receiver>
     </application>
 

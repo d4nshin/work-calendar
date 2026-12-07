@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
@@ -114,6 +115,14 @@ class WorkScheduleWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        fun requestPin(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+            val appWidgetManager = AppWidgetManager.getInstance(context)
+            if (!appWidgetManager.isRequestPinAppWidgetSupported) return false
+            val provider = ComponentName(context, WorkScheduleWidgetProvider::class.java)
+            return appWidgetManager.requestPinAppWidget(provider, null, null)
+        }
+
         private fun shiftAccentColor(type: ShiftType): Int = when (type) {
             ShiftType.DAY -> Color.parseColor("#93C5FD")
             ShiftType.NIGHT -> Color.parseColor("#C4B5FD")
@@ -123,6 +132,7 @@ class WorkScheduleWidgetProvider : AppWidgetProvider() {
             ShiftType.OFF -> Color.parseColor("#94A3B8")
             ShiftType.VACATION -> Color.parseColor("#86EFAC")
             ShiftType.SICK -> Color.parseColor("#FCA5A5")
+            ShiftType.HOLIDAY -> Color.parseColor("#FF4D6D")
         }
     }
 }

@@ -39,13 +39,15 @@ enum class ShiftType(
     SLEEP("sleep", "Отсыпной", "Отс", 0.0, false),
     OFF("off", "Выходной", "Вых", 0.0, false),
     VACATION("vacation", "Отпуск", "Отп", 0.0, false),
-    SICK("sick", "Больничный", "Бол", 0.0, false);
+    SICK("sick", "Больничный", "Бол", 0.0, false),
+    HOLIDAY("holiday", "Праздник", "Празд", 0.0, false);
 
     companion object {
         fun fromKey(key: String?): ShiftType? =
             entries.firstOrNull { it.key == key }
 
         val cycleOptions: List<ShiftType> = listOf(DAY, NIGHT, FULL, SLEEP, OFF)
+        val gridOptions: List<ShiftType> = listOf(DAY, NIGHT, FULL, EXTRA, SLEEP, OFF, VACATION, SICK)
     }
 }
 
@@ -58,6 +60,7 @@ fun ScheduleColors.paletteFor(type: ShiftType): ShiftPalette = when (type) {
     ShiftType.OFF -> off
     ShiftType.VACATION -> vacation
     ShiftType.SICK -> sick
+    ShiftType.HOLIDAY -> holiday
 }
 
 enum class ScheduleMode(val key: String, val labelRu: String) {
@@ -103,7 +106,7 @@ data class DefaultHours(
         ShiftType.NIGHT -> night
         ShiftType.FULL -> full
         ShiftType.EXTRA -> extra
-        ShiftType.SLEEP, ShiftType.OFF, ShiftType.VACATION, ShiftType.SICK -> 0.0
+        ShiftType.SLEEP, ShiftType.OFF, ShiftType.VACATION, ShiftType.SICK, ShiftType.HOLIDAY -> 0.0
     }
 }
 

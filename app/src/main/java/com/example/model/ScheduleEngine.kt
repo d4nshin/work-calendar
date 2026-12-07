@@ -284,7 +284,7 @@ object ScheduleEngine {
                 ShiftType.NIGHT -> nightShifts++
                 ShiftType.FULL -> fullShifts++
                 ShiftType.EXTRA -> extraShifts++
-                ShiftType.OFF, ShiftType.SLEEP -> offDays++
+                ShiftType.OFF, ShiftType.SLEEP, ShiftType.HOLIDAY -> offDays++
                 ShiftType.VACATION -> vacationDays++
                 ShiftType.SICK -> sickDays++
             }

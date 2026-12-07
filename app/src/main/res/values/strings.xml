@@ -22,7 +22,7 @@
     <string name="cancel_button">Отмена</string>
     <string name="close_desc">Закрыть</string>
     <string name="widget_label">График работы (4×2) — ближайшие смены</string>
-    <string name="widget_month_label">График работы (4×4) — календарь месяца</string>
+    <string name="widget_compact_label">График работы (2×2) — сегодня и завтра</string>
     <string name="tab_calendar">Календарь</string>
     <string name="tab_analytics">Аналитика</string>
     <string name="tab_notes">Заметки</string>

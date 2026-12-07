@@ -1,10 +1,18 @@
 package com.example.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -52,6 +61,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -182,16 +192,24 @@ fun CalendarTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = monthTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("calendar_month_title"),
-                )
+                AnimatedContent(
+                    targetState = monthTitle,
+                    transitionSpec = {
+                        (fadeIn(tween(190)) + slideInVertically(tween(210)) { it / 5 })
+                            .togetherWith(fadeOut(tween(130)) + slideOutVertically(tween(150)) { -it / 5 })
+                    },
+                    label = "calendar_month_title_anim",
+                    modifier = Modifier.weight(1f),
+                ) { animatedMonth ->
+                    Text(
+                        text = animatedMonth,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("calendar_month_title"),
+                    )
+                }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -280,10 +298,11 @@ fun CalendarTab(
                         ) {
                             week.days.forEach { day ->
                                 val isSelected = uiState.selectionMode && day.date in uiState.selectedDates
+                                val isFocusedForEdit = uiState.editingDay?.date == day.date
                                 CalendarDayCell(
                                     day = day,
                                     isWeekHighlighted = isWeekHighlighted,
-                                    isSelected = isSelected,
+                                    isSelected = isSelected || isFocusedForEdit,
                                     onClick = {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         if (uiState.selectionMode) {
@@ -294,7 +313,10 @@ fun CalendarTab(
                                     },
                                     onLongClick = {
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        viewModel.startSelectionWithDate(day.date)
+                                        if (uiState.selectionMode) {
+                                            viewModel.clearSelection()
+                                        }
+                                        viewModel.openDayEditor(day.date)
                                     },
                                     modifier = Modifier.weight(1f),
                                 )
@@ -309,7 +331,7 @@ fun CalendarTab(
                 text = if (uiState.selectionMode) {
                     "Нажимайте на дни или выберите начало и конец → «Диапазон»"
                 } else {
-                    "Нажмите для правки • Удерживайте для выбора отпуска/нескольких дней"
+                    "Удерживайте или нажмите день для меню правки • Чекбокс сверху — массовый выбор"
                 },
                 fontSize = 11.5.sp,
                 color = colors.muted,
@@ -383,15 +405,30 @@ private fun TodayHeroBanner(
         )
     )
 
-    Row(
-        modifier = Modifier
+    val bannerModifier = if (colors.isLiquidGlass) {
+        Modifier
+            .fillMaxWidth()
+            .liquidGlassSurface(
+                cornerRadius = 28.dp,
+                tint = Color(0x36141C2A),
+                highlightStrength = 1.15f,
+            )
+            .springScaleClickable(pressedScale = 0.975f, onClick = onClickToday)
+            .testTag("today_hero_banner")
+            .padding(horizontal = 16.dp, vertical = 13.dp)
+    } else {
+        Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(gradient)
             .border(1.dp, palette.border, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClickToday)
+            .springScaleClickable(pressedScale = 0.975f, onClick = onClickToday)
             .testTag("today_hero_banner")
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    }
+
+    Row(
+        modifier = bannerModifier,
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -538,6 +575,7 @@ private fun BatchSelectionBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 val quickBatchOrder = listOf(
+                    ShiftType.HOLIDAY,
                     ShiftType.VACATION,
                     ShiftType.SICK,
                     ShiftType.OFF,
@@ -589,19 +627,39 @@ private fun CalendarDayCell(
         day.isToday || isWeekHighlighted -> 2.dp
         else -> 1.dp
     }
-    val borderColor = when {
+    val targetBorderColor = when {
         isSelected -> colors.primary
         day.isToday || isWeekHighlighted -> colors.primary
         else -> palette.border
     }
+    val animatedBorderColor by animateColorAsState(
+        targetValue = targetBorderColor,
+        animationSpec = tween(180),
+        label = "cell_border",
+    )
+    val animatedBgColor by animateColorAsState(
+        targetValue = if (isSelected) colors.primarySoft else palette.bg,
+        animationSpec = tween(180),
+        label = "cell_bg",
+    )
+    val cellScale by animateFloatAsState(
+        targetValue = if (isSelected) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 480f),
+        label = "cell_scale",
+    )
+    val cellCorner = if (colors.isLiquidGlass) 13.dp else 10.dp
 
     Box(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = cellScale
+                scaleY = cellScale
+            }
             .heightIn(min = 58.dp)
             .alpha(if (day.isOtherMonth) 0.38f else 1f)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (isSelected) colors.primarySoft else palette.bg)
-            .border(borderWidth, borderColor, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(cellCorner))
+            .background(animatedBgColor)
+            .border(borderWidth, animatedBorderColor, RoundedCornerShape(cellCorner))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
@@ -622,15 +680,22 @@ private fun CalendarDayCell(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
+                    val isCustomHoliday = day.type == ShiftType.HOLIDAY
                     Text(
                         text = day.date.day.toString(),
-                        color = if (day.holidayName != null && !day.isOtherMonth) colors.danger else palette.text,
+                        color = if (isCustomHoliday) {
+                            palette.text
+                        } else if (day.holidayName != null && !day.isOtherMonth) {
+                            colors.danger
+                        } else {
+                            palette.text
+                        },
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.5.sp,
                         lineHeight = 15.sp,
                         maxLines = 1,
                     )
-                    if (day.holidayName != null && !day.isOtherMonth) {
+                    if (!isCustomHoliday && day.holidayName != null && !day.isOtherMonth) {
                         Box(
                             modifier = Modifier
                                 .size(4.5.dp)
@@ -714,14 +779,27 @@ private fun SmallNavIconBtn(
     testTagName: String,
 ) {
     val colors = LocalScheduleColors.current
-    Box(
-        modifier = Modifier
+    val btnMod = if (colors.isLiquidGlass) {
+        Modifier
+            .size(40.dp)
+            .liquidGlassSurface(
+                cornerRadius = 20.dp,
+                tint = Color(0x2E192232),
+                highlightStrength = 0.9f,
+            )
+            .springScaleClickable(pressedScale = 0.9f, onClick = onClick)
+            .testTag(testTagName)
+    } else {
+        Modifier
             .size(40.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(colors.card)
             .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .testTag(testTagName),
+            .springScaleClickable(pressedScale = 0.9f, onClick = onClick)
+            .testTag(testTagName)
+    }
+    Box(
+        modifier = btnMod,
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -915,25 +993,28 @@ private fun WeeksBreakdownSection(
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             weeks.forEach { week ->
                 val isSelected = highlightedWeekIndex == week.index
-                val bg = when {
+                val targetBg = when {
                     isSelected -> colors.primarySoft
                     week.isCurrentWeek -> colors.primary.copy(alpha = if (colors.isDark) 0.10f else 0.06f)
                     else -> colors.cardSub
                 }
-                val border = when {
+                val targetBorder = when {
                     isSelected -> colors.primary
                     week.isCurrentWeek -> colors.primary.copy(alpha = 0.45f)
                     else -> colors.border
                 }
+                val bg by animateColorAsState(targetBg, tween(200), label = "week_bg_${week.index}")
+                val border by animateColorAsState(targetBorder, tween(200), label = "week_border_${week.index}")
+                val rowCorner = if (colors.isLiquidGlass) 14.dp else 10.dp
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 42.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(rowCorner))
                         .background(bg)
-                        .border(if (isSelected) 1.5.dp else 1.dp, border, RoundedCornerShape(10.dp))
-                        .clickable { onWeekClick(week.index) }
+                        .border(if (isSelected) 1.5.dp else 1.dp, border, RoundedCornerShape(rowCorner))
+                        .springScaleClickable(pressedScale = 0.985f) { onWeekClick(week.index) }
                         .testTag("week_row_${week.index}")
                         .padding(horizontal = 11.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,

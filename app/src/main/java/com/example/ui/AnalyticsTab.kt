@@ -1,5 +1,14 @@
 package com.example.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -90,10 +99,10 @@ fun AnalyticsTab(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(if (colors.isLiquidGlass) 20.dp else 10.dp))
                         .background(colors.cardSub)
-                        .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-                        .clickable(onClick = viewModel::prevMonth),
+                        .border(1.dp, colors.border, RoundedCornerShape(if (colors.isLiquidGlass) 20.dp else 10.dp))
+                        .springScaleClickable(pressedScale = 0.9f, onClick = viewModel::prevMonth),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -104,12 +113,21 @@ fun AnalyticsTab(
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = monthTitle,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.text,
-                    )
+                    AnimatedContent(
+                        targetState = monthTitle,
+                        transitionSpec = {
+                            (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 5 })
+                                .togetherWith(fadeOut(tween(120)) + slideOutVertically(tween(140)) { -it / 5 })
+                        },
+                        label = "analytics_month_title",
+                    ) { animatedTitle ->
+                        Text(
+                            text = animatedTitle,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.text,
+                        )
+                    }
                     Text(
                         text = "Норма РФ: ${ScheduleEngine.formatHours(uiState.monthStats.normHours)} ч",
                         fontSize = 11.5.sp,
@@ -120,10 +138,10 @@ fun AnalyticsTab(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(if (colors.isLiquidGlass) 20.dp else 10.dp))
                         .background(colors.cardSub)
-                        .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-                        .clickable(onClick = viewModel::nextMonth),
+                        .border(1.dp, colors.border, RoundedCornerShape(if (colors.isLiquidGlass) 20.dp else 10.dp))
+                        .springScaleClickable(pressedScale = 0.9f, onClick = viewModel::nextMonth),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -199,8 +217,14 @@ private fun NormAndBreakdownCard(stats: MonthStats) {
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        val animatedProgress by animateFloatAsState(
+            targetValue = progress,
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 260f),
+            label = "norm_progress_anim",
+        )
+
         LinearProgressIndicator(
-            progress = { progress },
+            progress = { animatedProgress },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
@@ -566,6 +590,14 @@ private fun YearlyChartCard(
             val values = summaries.map { if (useSalary) it.netSalary else it.totalHours }
             val avgNorm = if (!useSalary) summaries.map { it.normHours }.average() else 0.0
             val maxVal = (values.maxOrNull() ?: 1.0).coerceAtLeast(avgNorm).coerceAtLeast(1.0)
+            val animatedRatios = List(12) { idx ->
+                val targetRatio = (values[idx] / maxVal).toFloat().coerceIn(0f, 1f)
+                animateFloatAsState(
+                    targetValue = targetRatio,
+                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 280f),
+                    label = "year_bar_$idx",
+                ).value
+            }
 
             Canvas(
                 modifier = Modifier
@@ -591,8 +623,7 @@ private fun YearlyChartCard(
                 }
 
                 summaries.forEachIndexed { idx, item ->
-                    val v = values[idx]
-                    val barH = ((v / maxVal).toFloat() * maxBarHeight).coerceAtLeast(4.dp.toPx())
+                    val barH = (animatedRatios[idx] * maxBarHeight).coerceAtLeast(4.dp.toPx())
                     val left = idx * slotWidth + (slotWidth - barWidth) / 2f
                     val top = size.height - barH
                     val isSelected = item.month == selectedMonth

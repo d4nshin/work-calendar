@@ -61,6 +61,7 @@ object ScheduleExporter {
             val includeEvent = day.type.isWorking ||
                 day.type == ShiftType.VACATION ||
                 day.type == ShiftType.SICK ||
+                day.type == ShiftType.HOLIDAY ||
                 day.note.isNotEmpty()
             if (!includeEvent) continue
 

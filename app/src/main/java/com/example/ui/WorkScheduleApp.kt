@@ -4,23 +4,53 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -37,9 +67,6 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -56,12 +83,20 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +108,9 @@ import com.example.ui.theme.LocalScheduleColors
 import com.example.viewmodel.AppTab
 import com.example.viewmodel.WorkScheduleUiState
 import com.example.viewmodel.WorkScheduleViewModel
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.launch
 
 @Composable
@@ -160,10 +198,18 @@ fun WorkScheduleApp(
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg),
+    ) {
         val useRail = maxWidth >= 600.dp
 
-        if (colors.isLiquidGlass) {
+        AnimatedVisibility(
+            visible = colors.isLiquidGlass,
+            enter = fadeIn(tween(380, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(280, easing = FastOutSlowInEasing)),
+        ) {
             LiquidGlassBackdrop(modifier = Modifier.fillMaxSize())
         }
 
@@ -171,7 +217,7 @@ fun WorkScheduleApp(
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = if (colors.isLiquidGlass) Color.Transparent else colors.bg,
+            containerColor = Color.Transparent,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
@@ -187,7 +233,6 @@ fun WorkScheduleApp(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (colors.isLiquidGlass) Color.Transparent else colors.bg)
                     .padding(innerPadding),
             ) {
                 if (useRail) {
@@ -210,7 +255,7 @@ fun WorkScheduleApp(
                             .fillMaxSize()
                             .widthIn(max = 760.dp),
                     ) {
-                        // Compact native Top Bar
+                        // Compact native Top Bar with smooth transitions
                         TopAppHeader(
                             activeTab = uiState.activeTab,
                             themeMode = uiState.persisted.themeMode,
@@ -220,9 +265,30 @@ fun WorkScheduleApp(
                             onShareMonth = ::shareMonthText,
                         )
 
-                        // Active Tab Content
-                        Box(modifier = Modifier.weight(1f)) {
-                            when (uiState.activeTab) {
+                        // Smooth directional tab transitions across all themes
+                        AnimatedContent(
+                            targetState = uiState.activeTab,
+                            transitionSpec = {
+                                val forward = targetState.ordinal >= initialState.ordinal
+                                val slideOffset: (Int) -> Int = { fullWidth ->
+                                    val shift = (fullWidth * 0.08f).toInt()
+                                    if (forward) shift else -shift
+                                }
+                                (fadeIn(tween(230, easing = FastOutSlowInEasing)) +
+                                    slideInHorizontally(tween(250, easing = FastOutSlowInEasing), slideOffset) +
+                                    scaleIn(tween(250, easing = FastOutSlowInEasing), initialScale = 0.985f))
+                                    .togetherWith(
+                                        fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                                            slideOutHorizontally(tween(190, easing = FastOutSlowInEasing)) { fullWidth ->
+                                                val shift = (fullWidth * 0.06f).toInt()
+                                                if (forward) -shift else shift
+                                            }
+                                    )
+                            },
+                            label = "active_tab_transition",
+                            modifier = Modifier.weight(1f),
+                        ) { tab ->
+                            when (tab) {
                                 AppTab.CALENDAR -> CalendarTab(
                                     uiState = uiState,
                                     viewModel = viewModel,
@@ -306,15 +372,28 @@ private fun TopAppHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = colors.text,
-            modifier = Modifier.testTag("app_header_title"),
-        )
+        AnimatedContent(
+            targetState = title,
+            transitionSpec = {
+                (fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 4 })
+                    .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(160)) { -it / 4 })
+            },
+            label = "header_title",
+        ) { animatedTitle ->
+            Text(
+                text = animatedTitle,
+                style = MaterialTheme.typography.headlineSmall,
+                color = colors.text,
+                modifier = Modifier.testTag("app_header_title"),
+            )
+        }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (activeTab == AppTab.CALENDAR) {
+            AnimatedVisibility(
+                visible = activeTab == AppTab.CALENDAR,
+                enter = fadeIn(tween(180)) + scaleIn(tween(200), initialScale = 0.85f),
+                exit = fadeOut(tween(140)) + scaleOut(tween(150), targetScale = 0.85f),
+            ) {
                 IconButton(
                     onClick = onToggleSelectionMode,
                     modifier = Modifier.testTag("header_multiselect_button"),
@@ -326,7 +405,11 @@ private fun TopAppHeader(
                     )
                 }
             }
-            if (activeTab == AppTab.CALENDAR || activeTab == AppTab.ANALYTICS) {
+            AnimatedVisibility(
+                visible = activeTab == AppTab.CALENDAR || activeTab == AppTab.ANALYTICS,
+                enter = fadeIn(tween(180)) + scaleIn(tween(200), initialScale = 0.85f),
+                exit = fadeOut(tween(140)) + scaleOut(tween(150), targetScale = 0.85f),
+            ) {
                 IconButton(
                     onClick = onShareMonth,
                     modifier = Modifier.testTag("header_share_button"),
@@ -338,22 +421,31 @@ private fun TopAppHeader(
                     )
                 }
             }
-            val themeIcon = when (themeMode) {
-                ThemeMode.AUTO -> Icons.Rounded.BrightnessAuto
-                ThemeMode.LIGHT -> Icons.Rounded.LightMode
-                ThemeMode.DARK -> Icons.Rounded.DarkMode
-                ThemeMode.MATERIAL_YOU -> Icons.Rounded.Palette
-                ThemeMode.LIQUID_GLASS -> Icons.Rounded.AutoAwesome
-            }
             IconButton(
                 onClick = onCycleTheme,
                 modifier = Modifier.testTag("theme_toggle_button"),
             ) {
-                Icon(
-                    imageVector = themeIcon,
-                    contentDescription = "Сменить тему (${themeMode.labelRu})",
-                    tint = colors.primary,
-                )
+                AnimatedContent(
+                    targetState = themeMode,
+                    transitionSpec = {
+                        (fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.6f, stiffness = 480f), initialScale = 0.65f))
+                            .togetherWith(fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.65f))
+                    },
+                    label = "theme_icon_anim",
+                ) { mode ->
+                    val themeIcon = when (mode) {
+                        ThemeMode.AUTO -> Icons.Rounded.BrightnessAuto
+                        ThemeMode.LIGHT -> Icons.Rounded.LightMode
+                        ThemeMode.DARK -> Icons.Rounded.DarkMode
+                        ThemeMode.MATERIAL_YOU -> Icons.Rounded.Palette
+                        ThemeMode.LIQUID_GLASS -> Icons.Rounded.AutoAwesome
+                    }
+                    Icon(
+                        imageVector = themeIcon,
+                        contentDescription = "Сменить тему (${mode.labelRu})",
+                        tint = colors.primary,
+                    )
+                }
             }
         }
     }
@@ -373,65 +465,223 @@ private fun AppBottomNavBar(
     onSelectTab: (AppTab) -> Unit,
 ) {
     val colors = LocalScheduleColors.current
-    val navBg = if (colors.isLiquidGlass) Color(0xCC0D1730) else colors.card
-    NavigationBar(
-        containerColor = navBg,
-        contentColor = colors.text,
-        windowInsets = WindowInsets.navigationBars,
-        tonalElevation = 0.dp,
-        modifier = if (colors.isLiquidGlass) {
-            Modifier.border(0.5.dp, Color.White.copy(alpha = 0.22f))
-        } else Modifier,
-    ) {
-        AppTab.entries.forEach { tab ->
-            val selected = tab == activeTab
-            val (filledIcon, outlinedIcon) = tabIcons(tab)
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onSelectTab(tab) },
-                modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
-                icon = {
-                    if (tab == AppTab.NOTES && notesCount > 0) {
-                        BadgedBox(
-                            badge = {
-                                Badge(
-                                    containerColor = colors.noteDot,
-                                    contentColor = androidx.compose.ui.graphics.Color.White,
+    val haptics = LocalHapticFeedback.current
+
+    if (colors.isLiquidGlass) {
+        // Floating refractive crystal-glass capsule dockbar (matching Hyprland / iOS 26 aesthetic)
+        val tabs = AppTab.entries
+        val selectedIndex = tabs.indexOf(activeTab).coerceAtLeast(0)
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .height(64.dp)
+                    .liquidGlassSurface(
+                        cornerRadius = 32.dp,
+                        tint = Color(0x3A121926),
+                        highlightStrength = 1.15f,
+                    )
+                    .padding(5.dp),
+            ) {
+                val slotWidth = maxWidth / tabs.size
+                val indicatorX by animateDpAsState(
+                    targetValue = slotWidth * selectedIndex,
+                    animationSpec = spring(
+                        dampingRatio = 0.72f,
+                        stiffness = 410f,
+                    ),
+                    label = "glass_dock_indicator",
+                )
+
+                // Gliding frosted-glass active pill
+                Box(
+                    modifier = Modifier
+                        .offset(x = indicatorX)
+                        .width(slotWidth)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(27.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.24f),
+                                    Color(0xFF38BDF8).copy(alpha = 0.22f),
+                                )
+                            )
+                        )
+                        .border(
+                            width = 0.9.dp,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.65f),
+                                    Color.White.copy(alpha = 0.16f),
+                                )
+                            ),
+                            shape = RoundedCornerShape(27.dp),
+                        ),
+                )
+
+                Row(modifier = Modifier.fillMaxSize()) {
+                    tabs.forEach { tab ->
+                        val selected = tab == activeTab
+                        val (filledIcon, outlinedIcon) = tabIcons(tab)
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.12f else 1f,
+                            animationSpec = spring(dampingRatio = 0.52f, stiffness = 460f),
+                            label = "glass_tab_scale_${tab.name}",
+                        )
+                        val tint by animateColorAsState(
+                            targetValue = if (selected) Color.White else Color(0xFFD0DCEB),
+                            animationSpec = tween(180),
+                            label = "glass_tab_tint_${tab.name}",
+                        )
+                        val interaction = remember { MutableInteractionSource() }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(27.dp))
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null,
                                 ) {
-                                    Text(notesCount.coerceAtMost(99).toString(), fontSize = 10.sp)
+                                    if (!selected) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onSelectTab(tab)
+                                }
+                                .testTag("nav_tab_${tab.name.lowercase()}"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
+                            ) {
+                                if (tab == AppTab.NOTES && notesCount > 0) {
+                                    BadgedBox(
+                                        badge = {
+                                            Badge(
+                                                containerColor = colors.noteDot,
+                                                contentColor = Color.White,
+                                            ) {
+                                                Text(notesCount.coerceAtMost(99).toString(), fontSize = 10.sp)
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = if (selected) filledIcon else outlinedIcon,
+                                            contentDescription = tab.labelRu,
+                                            tint = tint,
+                                            modifier = Modifier.size(21.dp),
+                                        )
+                                    }
+                                } else {
+                                    Icon(
+                                        imageVector = if (selected) filledIcon else outlinedIcon,
+                                        contentDescription = tab.labelRu,
+                                        tint = tint,
+                                        modifier = Modifier.size(21.dp),
+                                    )
                                 }
                             }
-                        ) {
-                            Icon(
-                                imageVector = if (selected) filledIcon else outlinedIcon,
-                                contentDescription = tab.labelRu,
-                                modifier = Modifier.size(22.dp),
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = tab.labelRu,
+                                fontSize = 10.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = tint,
+                                maxLines = 1,
                             )
                         }
-                    } else {
-                        Icon(
-                            imageVector = if (selected) filledIcon else outlinedIcon,
-                            contentDescription = tab.labelRu,
-                            modifier = Modifier.size(22.dp),
-                        )
                     }
-                },
-                label = {
-                    Text(
-                        text = tab.labelRu,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = colors.primary,
-                    selectedTextColor = colors.primary,
-                    unselectedIconColor = colors.muted,
-                    unselectedTextColor = colors.muted,
-                    indicatorColor = colors.primarySoft,
-                ),
-            )
+                }
+            }
+        }
+    } else {
+        NavigationBar(
+            containerColor = colors.card,
+            contentColor = colors.text,
+            windowInsets = WindowInsets.navigationBars,
+            tonalElevation = 0.dp,
+        ) {
+            AppTab.entries.forEach { tab ->
+                val selected = tab == activeTab
+                val (filledIcon, outlinedIcon) = tabIcons(tab)
+                val iconScale by animateFloatAsState(
+                    targetValue = if (selected) 1.12f else 1f,
+                    animationSpec = spring(dampingRatio = 0.52f, stiffness = 460f),
+                    label = "m3_tab_scale_${tab.name}",
+                )
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = {
+                        if (!selected) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        onSelectTab(tab)
+                    },
+                    modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
+                    icon = {
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
+                        ) {
+                            if (tab == AppTab.NOTES && notesCount > 0) {
+                                BadgedBox(
+                                    badge = {
+                                        Badge(
+                                            containerColor = colors.noteDot,
+                                            contentColor = Color.White,
+                                        ) {
+                                            Text(notesCount.coerceAtMost(99).toString(), fontSize = 10.sp)
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) filledIcon else outlinedIcon,
+                                        contentDescription = tab.labelRu,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = if (selected) filledIcon else outlinedIcon,
+                                    contentDescription = tab.labelRu,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = tab.labelRu,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = colors.primary,
+                        selectedTextColor = colors.primary,
+                        unselectedIconColor = colors.muted,
+                        unselectedTextColor = colors.muted,
+                        indicatorColor = colors.primarySoft,
+                    ),
+                )
+            }
         }
     }
 }
@@ -443,7 +693,7 @@ private fun AppNavRail(
     onSelectTab: (AppTab) -> Unit,
 ) {
     val colors = LocalScheduleColors.current
-    val railBg = if (colors.isLiquidGlass) Color(0xCC0D1730) else colors.card
+    val railBg = if (colors.isLiquidGlass) Color(0x45121926) else colors.card
     NavigationRail(
         containerColor = railBg,
         contentColor = colors.text,
@@ -452,16 +702,37 @@ private fun AppNavRail(
         AppTab.entries.forEach { tab ->
             val selected = tab == activeTab
             val (filledIcon, outlinedIcon) = tabIcons(tab)
+            val iconScale by animateFloatAsState(
+                targetValue = if (selected) 1.12f else 1f,
+                animationSpec = spring(dampingRatio = 0.55f, stiffness = 460f),
+                label = "rail_scale_${tab.name}",
+            )
             NavigationRailItem(
                 selected = selected,
                 onClick = { onSelectTab(tab) },
                 icon = {
-                    if (tab == AppTab.NOTES && notesCount > 0) {
-                        BadgedBox(badge = { Badge { Text(notesCount.coerceAtMost(99).toString()) } }) {
+                    Box(
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        }
+                    ) {
+                        if (tab == AppTab.NOTES && notesCount > 0) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(
+                                        containerColor = colors.noteDot,
+                                        contentColor = Color.White,
+                                    ) {
+                                        Text(notesCount.coerceAtMost(99).toString())
+                                    }
+                                }
+                            ) {
+                                Icon(if (selected) filledIcon else outlinedIcon, contentDescription = tab.labelRu)
+                            }
+                        } else {
                             Icon(if (selected) filledIcon else outlinedIcon, contentDescription = tab.labelRu)
                         }
-                    } else {
-                        Icon(if (selected) filledIcon else outlinedIcon, contentDescription = tab.labelRu)
                     }
                 },
                 label = { Text(tab.labelRu, fontSize = 11.sp) },
@@ -477,63 +748,83 @@ private fun AppNavRail(
     }
 }
 
+/**
+ * Refractive cyan-horizon & deep graphite atmospheric backdrop matching the Liquid Glass reference,
+ * with ultra-smooth slow organic caustic light drift.
+ */
 @Composable
 private fun LiquidGlassBackdrop(modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition(label = "liquid_glass_ambient")
+    val phase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 16000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "glass_caustic_phase",
+    )
+
     Canvas(modifier = modifier) {
-        // Deep sapphire-midnight linear base
+        val driftX = cos(phase) * size.width * 0.08f
+        val driftY = sin(phase) * size.height * 0.04f
+
+        // Base horizon: vivid glacial cyan-cerulean top band smoothly melting into deep velvet graphite
         drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFF070D1F),
-                    Color(0xFF0F1B3D),
-                    Color(0xFF161336),
-                    Color(0xFF091B2C),
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to Color(0xFF1A8EC2),
+                    0.15f to Color(0xFF1474A8),
+                    0.30f to Color(0xFF233246),
+                    0.56f to Color(0xFF1C202B),
+                    1.0f to Color(0xFF11141C),
                 ),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height),
             )
         )
-        // Soft glowing cobalt orb top-left
+
+        // Luminous cerulean sky caustic glow across upper edge (catches top glass bevels)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0x662563EB),
-                    Color(0x223B82F6),
+                    Color(0x9938BDF8),
+                    Color(0x440EA5E9),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.16f, size.height * 0.14f),
-                radius = size.maxDimension * 0.55f,
+                center = Offset(size.width * 0.50f + driftX, size.height * 0.04f),
+                radius = size.maxDimension * 0.62f,
             ),
-            radius = size.maxDimension * 0.55f,
-            center = Offset(size.width * 0.16f, size.height * 0.14f),
+            radius = size.maxDimension * 0.62f,
+            center = Offset(size.width * 0.50f + driftX, size.height * 0.04f),
         )
-        // Soft glowing violet orb mid-right
+
+        // Soft ice-aqua refraction bloom on right mid-band
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0x558B5CF6),
-                    Color(0x1E7C3AED),
+                    Color(0x4022D3EE),
+                    Color(0x1838BDF8),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.88f, size.height * 0.44f),
-                radius = size.maxDimension * 0.50f,
+                center = Offset(size.width * 0.88f - driftX * 0.7f, size.height * 0.34f + driftY),
+                radius = size.maxDimension * 0.44f,
             ),
-            radius = size.maxDimension * 0.50f,
-            center = Offset(size.width * 0.88f, size.height * 0.44f),
+            radius = size.maxDimension * 0.44f,
+            center = Offset(size.width * 0.88f - driftX * 0.7f, size.height * 0.34f + driftY),
         )
-        // Soft glowing cyan orb bottom-left
+
+        // Subtle cool steel-blue ambient bloom behind floating dockbar at bottom
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0x4D06B6D4),
-                    Color(0x1A10B981),
+                    Color(0x420EA5E9),
+                    Color(0x1A1E293B),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.25f, size.height * 0.86f),
-                radius = size.maxDimension * 0.48f,
+                center = Offset(size.width * 0.32f + driftX * 0.6f, size.height * 0.94f - driftY * 0.5f),
+                radius = size.maxDimension * 0.46f,
             ),
-            radius = size.maxDimension * 0.48f,
-            center = Offset(size.width * 0.25f, size.height * 0.86f),
+            radius = size.maxDimension * 0.46f,
+            center = Offset(size.width * 0.32f + driftX * 0.6f, size.height * 0.94f - driftY * 0.5f),
         )
     }
 }

@@ -1,6 +1,9 @@
 package com.example.ui.theme
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -9,6 +12,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -144,7 +148,30 @@ fun WorkScheduleTheme(
         ThemeMode.LIQUID_GLASS -> LiquidGlassColorScheme to LiquidGlassScheduleColors
     }
 
-    CompositionLocalProvider(LocalScheduleColors provides scheduleColors) {
+    val colorSpec = tween<Color>(durationMillis = 320, easing = FastOutSlowInEasing)
+    val animBg by animateColorAsState(scheduleColors.bg, colorSpec, label = "theme_bg")
+    val animCard by animateColorAsState(scheduleColors.card, colorSpec, label = "theme_card")
+    val animCardSub by animateColorAsState(scheduleColors.cardSub, colorSpec, label = "theme_card_sub")
+    val animText by animateColorAsState(scheduleColors.text, colorSpec, label = "theme_text")
+    val animMuted by animateColorAsState(scheduleColors.muted, colorSpec, label = "theme_muted")
+    val animBorder by animateColorAsState(scheduleColors.border, colorSpec, label = "theme_border")
+    val animPrimary by animateColorAsState(scheduleColors.primary, colorSpec, label = "theme_primary")
+    val animPrimarySoft by animateColorAsState(scheduleColors.primarySoft, colorSpec, label = "theme_primary_soft")
+    val animDanger by animateColorAsState(scheduleColors.danger, colorSpec, label = "theme_danger")
+
+    val animatedScheduleColors = scheduleColors.copy(
+        bg = animBg,
+        card = animCard,
+        cardSub = animCardSub,
+        text = animText,
+        muted = animMuted,
+        border = animBorder,
+        primary = animPrimary,
+        primarySoft = animPrimarySoft,
+        danger = animDanger,
+    )
+
+    CompositionLocalProvider(LocalScheduleColors provides animatedScheduleColors) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,

@@ -78,8 +78,9 @@ import com.example.model.ShiftType
 import com.example.model.SimpleDate
 import com.example.model.ThemeMode
 import com.example.model.paletteFor
-import com.example.system.CalendarMonthWidgetProvider
+import com.example.system.CompactScheduleWidgetProvider
 import com.example.system.ShiftReminderScheduler
+import com.example.system.WorkScheduleWidgetProvider
 import com.example.ui.theme.LocalScheduleColors
 import com.example.viewmodel.WorkScheduleUiState
 import com.example.viewmodel.WorkScheduleViewModel
@@ -328,18 +329,35 @@ fun SettingsTab(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            ActionPillButton(
-                text = "Добавить виджет 4×4 на рабочий стол",
-                icon = Icons.Rounded.CalendarMonth,
-                onClick = {
-                    val pinned = CalendarMonthWidgetProvider.requestPin(context)
-                    if (!pinned) {
-                        onShowMessage("Добавьте виджет «График работы (4×4)» через меню виджетов рабочего стола")
-                    }
-                },
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                testTagName = "pin_widget_4x4_button",
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ActionPillButton(
+                    text = "Виджет 4×2",
+                    icon = Icons.Rounded.CalendarMonth,
+                    onClick = {
+                        val pinned = WorkScheduleWidgetProvider.requestPin(context)
+                        if (!pinned) {
+                            onShowMessage("Добавьте виджет «График работы (4×2)» через меню виджетов рабочего стола")
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    testTagName = "pin_widget_4x2_button",
+                )
+                ActionPillButton(
+                    text = "Виджет 2×2",
+                    icon = Icons.Rounded.CalendarMonth,
+                    onClick = {
+                        val pinned = CompactScheduleWidgetProvider.requestPin(context)
+                        if (!pinned) {
+                            onShowMessage("Добавьте виджет «График работы (2×2)» через меню виджетов рабочего стола")
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    testTagName = "pin_widget_2x2_button",
+                )
+            }
 
             HorizontalDivider(
                 color = colors.border,

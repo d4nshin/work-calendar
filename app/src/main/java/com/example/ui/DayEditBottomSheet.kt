@@ -25,9 +25,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -46,6 +49,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -63,10 +69,26 @@ import com.example.model.ScheduleEngine
 import com.example.model.ShiftTimes
 import com.example.model.ShiftType
 import com.example.model.paletteFor
-import com.example.ui.theme.LocalScheduleColors
+import com.example.ui.theme.DarkScheduleColors
 import kotlin.math.abs
 
 private val QuickHourPresets = listOf(0.0, 4.0, 8.0, 10.0, 11.0, 11.5, 12.0, 16.0, 24.0)
+
+// Deeper obsidian-dark surface palette for the day menu modal
+private val SheetBgDark = Color(0xFF070B14)
+private val SheetFieldDark = Color(0xFF0E1525)
+private val SheetBorderDark = Color(0xFF1F2B44)
+private val SheetTextDark = Color(0xFFF8FAFC)
+private val SheetMutedDark = Color(0xFF8B9BB8)
+private val SheetScrimDark = Color(0xCC02050E)
+
+private val HolidayRedStart = Color(0xFFFF2442)
+private val HolidayRedEnd = Color(0xFFD90429)
+private val HolidayRedBorder = Color(0xFFFF758F)
+
+private val NoteOrangeStart = Color(0xFFFF8C1A)
+private val NoteOrangeEnd = Color(0xFFEA580C)
+private val NoteOrangeBorder = Color(0xFFFDBA74)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -79,9 +101,11 @@ fun DayEditBottomSheet(
     onSave: (type: ShiftType, hours: Double, note: String) -> Unit,
     onReset: () -> Unit,
 ) {
-    val colors = LocalScheduleColors.current
+    // Always render the popup menu with a rich darker theme
+    val darkPalette = DarkScheduleColors
     val haptics = LocalHapticFeedback.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val noteFocusRequester = remember { FocusRequester() }
 
     var selectedType by remember(day.date) { mutableStateOf(day.type) }
     var hoursValue by remember(day.date) { mutableDoubleStateOf(day.hours) }
@@ -97,8 +121,12 @@ fun DayEditBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (colors.isLiquidGlass) Color(0xF20F1B33) else colors.card,
-        contentColor = colors.text,
+        containerColor = SheetBgDark,
+        contentColor = SheetTextDark,
+        scrimColor = SheetScrimDark,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = Color(0xFF3A4966))
+        },
         shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
     ) {
         Column(
@@ -121,7 +149,7 @@ fun DayEditBottomSheet(
                         text = day.date.fullDateRu(),
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        color = colors.text,
+                        color = SheetTextDark,
                     )
                     val baseHours = defaultHours.forType(day.baseType)
                     val baseInfo = if (baseHours > 0) {
@@ -132,7 +160,7 @@ fun DayEditBottomSheet(
                     Text(
                         text = baseInfo,
                         fontSize = 12.sp,
-                        color = colors.muted,
+                        color = SheetMutedDark,
                     )
                 }
                 IconButton(
@@ -142,7 +170,7 @@ fun DayEditBottomSheet(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Закрыть",
-                        tint = colors.muted,
+                        tint = SheetMutedDark,
                     )
                 }
             }
@@ -157,7 +185,8 @@ fun DayEditBottomSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(colors.danger.copy(alpha = 0.12f))
+                                .background(Color(0x28FF2442))
+                                .border(1.dp, Color(0x55FF2442), RoundedCornerShape(10.dp))
                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -165,14 +194,14 @@ fun DayEditBottomSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Celebration,
                                 contentDescription = null,
-                                tint = colors.danger,
+                                tint = Color(0xFFFF6B81),
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = "Праздник РФ: ${day.holidayName}",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = colors.danger,
+                                color = Color(0xFFFF8595),
                             )
                         }
                     }
@@ -182,8 +211,8 @@ fun DayEditBottomSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(colors.cardSub)
-                                .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                                .background(SheetFieldDark)
+                                .border(1.dp, SheetBorderDark, RoundedCornerShape(10.dp))
                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -191,14 +220,14 @@ fun DayEditBottomSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Schedule,
                                 contentDescription = null,
-                                tint = colors.primary,
+                                tint = darkPalette.primary,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = "Время смены: $activeTimeRange",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = colors.text,
+                                color = SheetTextDark,
                             )
                         }
                     }
@@ -210,12 +239,12 @@ fun DayEditBottomSheet(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (sharedNow) colors.sharedDot.copy(alpha = 0.14f)
-                                    else colors.cardSub
+                                    if (sharedNow) darkPalette.sharedDot.copy(alpha = 0.14f)
+                                    else SheetFieldDark
                                 )
                                 .border(
                                     1.dp,
-                                    if (sharedNow) colors.sharedDot.copy(alpha = 0.4f) else colors.border,
+                                    if (sharedNow) darkPalette.sharedDot.copy(alpha = 0.45f) else SheetBorderDark,
                                     RoundedCornerShape(10.dp),
                                 )
                                 .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -226,7 +255,7 @@ fun DayEditBottomSheet(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(if (sharedNow) colors.sharedDot else colors.muted)
+                                    .background(if (sharedNow) darkPalette.sharedDot else SheetMutedDark)
                             )
                             Text(
                                 text = buildString {
@@ -235,7 +264,7 @@ fun DayEditBottomSheet(
                                 },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (sharedNow) colors.sharedDot else colors.muted,
+                                color = if (sharedNow) darkPalette.sharedDot else SheetMutedDark,
                             )
                         }
                     }
@@ -243,27 +272,27 @@ fun DayEditBottomSheet(
             }
 
             HorizontalDivider(
-                color = colors.border,
+                color = SheetBorderDark,
                 modifier = Modifier.padding(vertical = 12.dp),
             )
 
-            // Shift Type Grid (all 8 types)
+            // Shift Type Grid (8 regular types in 2 columns)
             Text(
                 text = "ТИП ДНЯ",
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = colors.muted,
+                color = SheetMutedDark,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ShiftType.entries.chunked(2).forEach { pair ->
+                ShiftType.gridOptions.chunked(2).forEach { pair ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         pair.forEach { shift ->
-                            val palette = colors.paletteFor(shift)
+                            val palette = darkPalette.paletteFor(shift)
                             val isSelected = selectedType == shift
                             Row(
                                 modifier = Modifier
@@ -273,7 +302,7 @@ fun DayEditBottomSheet(
                                     .background(palette.bg)
                                     .border(
                                         width = if (isSelected) 2.dp else 1.dp,
-                                        color = if (isSelected) colors.primary else palette.border,
+                                        color = if (isSelected) darkPalette.primary else palette.border,
                                         shape = RoundedCornerShape(10.dp),
                                     )
                                     .clickable {
@@ -307,6 +336,48 @@ fun DayEditBottomSheet(
                         }
                     }
                 }
+
+                // Bright-red full-width "Праздник" button below the 2-column grid
+                val isHolidaySelected = selectedType == ShiftType.HOLIDAY
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(HolidayRedStart, HolidayRedEnd),
+                            )
+                        )
+                        .border(
+                            width = if (isHolidaySelected) 2.dp else 1.dp,
+                            color = if (isHolidaySelected) Color.White else HolidayRedBorder,
+                            shape = RoundedCornerShape(11.dp),
+                        )
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            selectedType = ShiftType.HOLIDAY
+                            setHours(0.0)
+                        }
+                        .testTag("shift_type_holiday")
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = if (isHolidaySelected) Icons.Rounded.CheckCircle else Icons.Rounded.Celebration,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = ShiftType.HOLIDAY.labelRu,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -326,14 +397,14 @@ fun DayEditBottomSheet(
                     text = "ЧАСЫ",
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = colors.muted,
+                    color = SheetMutedDark,
                 )
                 if (isHoursCustom) {
                     Text(
                         text = "Изменено (по ум. ${ScheduleEngine.formatHours(defaultForSelected)}ч)",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = colors.customHr,
+                        color = darkPalette.customHr,
                     )
                 }
             }
@@ -372,16 +443,16 @@ fun DayEditBottomSheet(
                         textAlign = TextAlign.Center,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isHoursCustom) colors.customHr else colors.text,
+                        color = if (isHoursCustom) darkPalette.customHr else SheetTextDark,
                     ),
-                    suffix = { Text("ч", color = colors.muted, fontWeight = FontWeight.SemiBold) },
+                    suffix = { Text("ч", color = SheetMutedDark, fontWeight = FontWeight.SemiBold) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.primary,
-                        unfocusedBorderColor = colors.border,
-                        focusedContainerColor = colors.cardSub,
-                        unfocusedContainerColor = colors.cardSub,
+                        focusedBorderColor = darkPalette.primary,
+                        unfocusedBorderColor = SheetBorderDark,
+                        focusedContainerColor = SheetFieldDark,
+                        unfocusedContainerColor = SheetFieldDark,
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -411,10 +482,10 @@ fun DayEditBottomSheet(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (active) colors.primary else colors.cardSub)
+                            .background(if (active) darkPalette.primary else SheetFieldDark)
                             .border(
                                 1.dp,
-                                if (active) colors.primary else colors.border,
+                                if (active) darkPalette.primary else SheetBorderDark,
                                 RoundedCornerShape(8.dp),
                             )
                             .clickable {
@@ -427,7 +498,7 @@ fun DayEditBottomSheet(
                             text = "${ScheduleEngine.formatHours(preset)}ч",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (active) Color.White else colors.text,
+                            color = if (active) Color.White else SheetTextDark,
                         )
                     }
                 }
@@ -440,7 +511,7 @@ fun DayEditBottomSheet(
                 text = "ЗАМЕТКА",
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = colors.muted,
+                color = SheetMutedDark,
                 modifier = Modifier.padding(bottom = 6.dp),
             )
 
@@ -451,52 +522,119 @@ fun DayEditBottomSheet(
                     Text(
                         "Например: подмена, совещание, дежурство...",
                         fontSize = 13.sp,
-                        color = colors.muted,
+                        color = SheetMutedDark,
                     )
                 },
                 minLines = 2,
                 maxLines = 4,
                 shape = RoundedCornerShape(10.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = colors.primary,
-                    unfocusedBorderColor = colors.border,
-                    focusedContainerColor = colors.cardSub,
-                    unfocusedContainerColor = colors.cardSub,
-                    focusedTextColor = colors.text,
-                    unfocusedTextColor = colors.text,
+                    focusedBorderColor = NoteOrangeStart,
+                    unfocusedBorderColor = SheetBorderDark,
+                    focusedContainerColor = SheetFieldDark,
+                    unfocusedContainerColor = SheetFieldDark,
+                    focusedTextColor = SheetTextDark,
+                    unfocusedTextColor = SheetTextDark,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(noteFocusRequester)
                     .testTag("day_note_input"),
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Action Buttons
+            // Orange "Добавить заметку" button directly below the note input
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(NoteOrangeStart, NoteOrangeEnd),
+                        )
+                    )
+                    .border(1.dp, NoteOrangeBorder.copy(alpha = 0.7f), RoundedCornerShape(11.dp))
+                    .clickable {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (noteText.isNotBlank()) {
+                            onSave(selectedType, hoursValue, noteText)
+                        } else {
+                            noteFocusRequester.requestFocus()
+                        }
+                    }
+                    .testTag("day_modal_add_note")
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.EditNote,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(19.dp),
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = "Добавить заметку",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Action Buttons (Reset / Save)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ActionPillButton(
-                    text = "Сбросить",
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onReset()
-                    },
-                    isDanger = true,
-                    modifier = Modifier.weight(1f),
-                    testTagName = "day_modal_reset",
-                )
-                ActionPillButton(
-                    text = "Сохранить",
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onSave(selectedType, hoursValue, noteText)
-                    },
-                    isPrimary = true,
-                    modifier = Modifier.weight(1.4f),
-                    testTagName = "day_modal_save",
-                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 46.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(SheetFieldDark)
+                        .border(1.dp, darkPalette.danger.copy(alpha = 0.55f), RoundedCornerShape(11.dp))
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onReset()
+                        }
+                        .testTag("day_modal_reset")
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Сбросить",
+                        color = darkPalette.danger,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .heightIn(min = 46.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(darkPalette.primary)
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onSave(selectedType, hoursValue, noteText)
+                        }
+                        .testTag("day_modal_save")
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Сохранить",
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }
@@ -509,13 +647,12 @@ private fun SheetStepperButton(
     onClick: () -> Unit,
     testTagName: String,
 ) {
-    val colors = LocalScheduleColors.current
     Box(
         modifier = Modifier
             .size(48.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(colors.cardSub)
-            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+            .background(SheetFieldDark)
+            .border(1.dp, SheetBorderDark, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .testTag(testTagName),
         contentAlignment = Alignment.Center,
@@ -523,7 +660,7 @@ private fun SheetStepperButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = colors.text,
+            tint = SheetTextDark,
             modifier = Modifier.size(22.dp),
         )
     }

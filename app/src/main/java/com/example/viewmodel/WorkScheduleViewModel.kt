@@ -25,7 +25,7 @@ import com.example.model.ThemeMode
 import com.example.model.TodayStatusSummary
 import com.example.model.WeekRow
 import com.example.model.YearMonthSummary
-import com.example.system.CalendarMonthWidgetProvider
+import com.example.system.CompactScheduleWidgetProvider
 import com.example.system.ShiftReminderScheduler
 import com.example.system.WorkScheduleWidgetProvider
 import kotlin.math.abs
@@ -197,7 +197,7 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             storage.saveState(next)
             WorkScheduleWidgetProvider.requestUpdate(appContext)
-            CalendarMonthWidgetProvider.requestUpdate(appContext)
+            CompactScheduleWidgetProvider.requestUpdate(appContext)
             if (syncReminders) {
                 ShiftReminderScheduler.syncSchedule(appContext, next.reminders)
             }

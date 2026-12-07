@@ -1,6 +1,10 @@
 package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -256,6 +261,7 @@ fun NotesTab(
                             onToggleRead(entry.date)
                         },
                         onDelete = { onDeleteNote(entry.date) },
+                        modifier = Modifier.animateItem(),
                     )
                 }
             }
@@ -269,20 +275,50 @@ private fun NoteItemCard(
     onClick: () -> Unit,
     onToggleRead: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalScheduleColors.current
     val palette = colors.paletteFor(entry.type)
-    val cardBorder = if (!entry.isRead) colors.noteDot.copy(alpha = 0.5f) else colors.border
+    val cardBorder by animateColorAsState(
+        targetValue = if (!entry.isRead) colors.noteDot.copy(alpha = 0.55f) else colors.border,
+        animationSpec = tween(220),
+        label = "note_border",
+    )
+    val cardAlpha by animateFloatAsState(
+        targetValue = if (entry.isRead) 0.72f else 1f,
+        animationSpec = tween(220),
+        label = "note_alpha",
+    )
+    val checkScale by animateFloatAsState(
+        targetValue = if (entry.isRead) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 500f),
+        label = "note_check_scale",
+    )
 
-    Row(
-        modifier = Modifier
+    val cardMod = if (colors.isLiquidGlass) {
+        modifier
             .fillMaxWidth()
-            .alpha(if (entry.isRead) 0.72f else 1f)
+            .alpha(cardAlpha)
+            .liquidGlassSurface(
+                cornerRadius = 22.dp,
+                tint = Color(0x30161E2B),
+                highlightStrength = if (entry.isRead) 0.75f else 1.0f,
+            )
+            .springScaleClickable(pressedScale = 0.98f, onClick = onClick)
+            .padding(start = 4.dp, top = 8.dp, bottom = 10.dp, end = 4.dp)
+    } else {
+        modifier
+            .fillMaxWidth()
+            .alpha(cardAlpha)
             .clip(RoundedCornerShape(14.dp))
             .background(colors.card)
             .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(start = 4.dp, top = 8.dp, bottom = 10.dp, end = 4.dp),
+            .springScaleClickable(pressedScale = 0.98f, onClick = onClick)
+            .padding(start = 4.dp, top = 8.dp, bottom = 10.dp, end = 4.dp)
+    }
+
+    Row(
+        modifier = cardMod,
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -303,7 +339,12 @@ private fun NoteItemCard(
                     "Отметить как прочитанную"
                 },
                 tint = if (entry.isRead) colors.sharedDot else colors.noteDot,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer {
+                        scaleX = checkScale
+                        scaleY = checkScale
+                    },
             )
         }
 
