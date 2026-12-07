@@ -128,6 +128,7 @@ data class DayOverride(
     val type: ShiftType? = null,
     val hours: Double? = null,
     val note: String = "",
+    val noteRead: Boolean = false,
 ) {
     fun isEmpty(): Boolean = type == null && hours == null && note.isBlank()
 }

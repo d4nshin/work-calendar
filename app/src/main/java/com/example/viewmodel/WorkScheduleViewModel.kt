@@ -285,10 +285,14 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
             val overrideType = if (selectedType != baseType) selectedType else null
             val overrideHours = if (abs(clampedHours - defaultForSelected) > 0.001) clampedHours else null
 
+            val existing = state.overrides[date.toKey()]
+            val preserveRead = existing != null && existing.note.trim() == cleanNote && existing.noteRead && cleanNote.isNotEmpty()
+
             val override = DayOverride(
                 type = overrideType,
                 hours = overrideHours,
                 note = cleanNote,
+                noteRead = preserveRead,
             )
             val nextOverrides = state.overrides.toMutableMap()
             if (override.isEmpty()) {
@@ -313,10 +317,30 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
     fun deleteNoteOnly(date: SimpleDate) {
         updatePersisted { state ->
             val existing = state.overrides[date.toKey()] ?: return@updatePersisted state
-            val updated = existing.copy(note = "")
+            val updated = existing.copy(note = "", noteRead = false)
             val nextOverrides = state.overrides.toMutableMap()
             if (updated.isEmpty()) nextOverrides.remove(date.toKey())
             else nextOverrides[date.toKey()] = updated
+            state.copy(overrides = nextOverrides)
+        }
+    }
+
+    fun toggleNoteRead(date: SimpleDate) {
+        updatePersisted { state ->
+            val key = date.toKey()
+            val existing = state.overrides[key] ?: return@updatePersisted state
+            if (existing.note.isBlank()) return@updatePersisted state
+            val nextOverrides = state.overrides.toMutableMap()
+            nextOverrides[key] = existing.copy(noteRead = !existing.noteRead)
+            state.copy(overrides = nextOverrides)
+        }
+    }
+
+    fun markAllNotesRead() {
+        updatePersisted { state ->
+            val nextOverrides = state.overrides.mapValues { (_, ov) ->
+                if (ov.note.isNotBlank() && !ov.noteRead) ov.copy(noteRead = true) else ov
+            }
             state.copy(overrides = nextOverrides)
         }
     }
@@ -379,13 +403,16 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
             val nextOverrides = state.overrides.toMutableMap()
             dates.forEach { date ->
                 val key = date.toKey()
-                val existingNote = nextOverrides[key]?.note.orEmpty()
+                val existing = nextOverrides[key]
+                val existingNote = existing?.note.orEmpty()
+                val existingRead = existing?.noteRead == true
                 val baseType = ScheduleEngine.resolveBaseShift(date, state.schedule)
                 val overrideType = if (type != baseType) type else null
                 val ov = DayOverride(
                     type = overrideType,
                     hours = null, // use default hours for applied shift type
                     note = existingNote,
+                    noteRead = existingRead && existingNote.isNotBlank(),
                 )
                 if (ov.isEmpty()) nextOverrides.remove(key)
                 else nextOverrides[key] = ov

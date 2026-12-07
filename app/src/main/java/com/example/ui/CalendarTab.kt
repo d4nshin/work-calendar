@@ -607,7 +607,7 @@ private fun CalendarDayCell(
                 onLongClick = onLongClick,
             )
             .testTag("day_cell_${day.date.toKey()}")
-            .padding(5.dp),
+            .padding(horizontal = 4.dp, vertical = 5.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -668,7 +668,8 @@ private fun CalendarDayCell(
                 Text(
                     text = day.type.shortRu,
                     color = palette.text,
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
+                    letterSpacing = (-0.2).sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -682,15 +683,18 @@ private fun CalendarDayCell(
                         if (day.note.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
-                                    .size(6.dp)
+                                    .size(5.5.dp)
                                     .clip(CircleShape)
-                                    .background(colors.noteDot)
+                                    .background(
+                                        if (day.isNoteRead) colors.sharedDot.copy(alpha = 0.65f)
+                                        else colors.noteDot
+                                    )
                             )
                         }
                         if (day.isSharedOff) {
                             Box(
                                 modifier = Modifier
-                                    .size(6.dp)
+                                    .size(5.5.dp)
                                     .clip(CircleShape)
                                     .background(colors.sharedDot)
                             )

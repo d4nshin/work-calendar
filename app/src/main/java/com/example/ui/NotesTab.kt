@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,8 +19,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -34,11 +38,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.NoteEntry
@@ -49,8 +57,9 @@ import com.example.ui.theme.LocalScheduleColors
 
 private enum class NotesFilter(val label: String) {
     ALL("Все"),
-    UPCOMING("Предстоящие"),
-    PAST("Прошедшие"),
+    UNREAD("Новые"),
+    UPCOMING("Будущие"),
+    PAST("Прошлые"),
 }
 
 @Composable
@@ -58,18 +67,24 @@ fun NotesTab(
     notes: List<NoteEntry>,
     today: SimpleDate,
     onOpenDay: (SimpleDate) -> Unit,
+    onToggleRead: (SimpleDate) -> Unit,
+    onMarkAllRead: () -> Unit,
     onDeleteNote: (SimpleDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalScheduleColors.current
+    val haptics = LocalHapticFeedback.current
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(NotesFilter.ALL) }
+
+    val unreadCount = remember(notes) { notes.count { !it.isRead } }
 
     val filtered = remember(notes, query, filter) {
         val q = query.trim().lowercase()
         notes.filter { entry ->
             val matchesFilter = when (filter) {
                 NotesFilter.ALL -> true
+                NotesFilter.UNREAD -> !entry.isRead
                 NotesFilter.UPCOMING -> !entry.isPast
                 NotesFilter.PAST -> entry.isPast
             }
@@ -133,10 +148,54 @@ fun NotesTab(
 
         // Filter Chips
         SegmentedModeBar(
-            options = NotesFilter.entries.map { it.label },
+            options = NotesFilter.entries.map { tab ->
+                if (tab == NotesFilter.UNREAD && unreadCount > 0) "${tab.label} ($unreadCount)" else tab.label
+            },
             selectedIndex = NotesFilter.entries.indexOf(filter),
             onSelect = { idx -> filter = NotesFilter.entries[idx] },
         )
+
+        // Quick "Mark all read" strip when there are unread notes
+        AnimatedVisibility(visible = unreadCount > 0) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(colors.primarySoft)
+                    .clickable {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onMarkAllRead()
+                    }
+                    .testTag("notes_mark_all_read")
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Непрочитанных заметок: $unreadCount",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.text,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DoneAll,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Прочитать все",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.primary,
+                    )
+                }
+            }
+        }
 
         if (filtered.isEmpty()) {
             Box(
@@ -157,17 +216,21 @@ fun NotesTab(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = if (notes.isEmpty()) "Заметок пока нет" else "Ничего не найдено",
+                        text = when {
+                            notes.isEmpty() -> "Заметок пока нет"
+                            filter == NotesFilter.UNREAD -> "Все заметки прочитаны"
+                            else -> "Ничего не найдено"
+                        },
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = colors.text,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = if (notes.isEmpty()) {
-                            "Нажмите «+ Сегодня» или выберите любой день в календаре, чтобы оставить заметку о смене или подмене."
-                        } else {
-                            "Попробуйте изменить поисковый запрос или переключить фильтр."
+                        text = when {
+                            notes.isEmpty() -> "Нажмите «+ Сегодня» или выберите любой день в календаре, чтобы оставить заметку о смене или подмене."
+                            filter == NotesFilter.UNREAD -> "Новых непрочитанных заметок нет."
+                            else -> "Попробуйте изменить поисковый запрос или переключить фильтр."
                         },
                         fontSize = 13.sp,
                         color = colors.muted,
@@ -188,6 +251,10 @@ fun NotesTab(
                     NoteItemCard(
                         entry = entry,
                         onClick = { onOpenDay(entry.date) },
+                        onToggleRead = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleRead(entry.date)
+                        },
                         onDelete = { onDeleteNote(entry.date) },
                     )
                 }
@@ -200,23 +267,51 @@ fun NotesTab(
 private fun NoteItemCard(
     entry: NoteEntry,
     onClick: () -> Unit,
+    onToggleRead: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = LocalScheduleColors.current
     val palette = colors.paletteFor(entry.type)
+    val cardBorder = if (!entry.isRead) colors.noteDot.copy(alpha = 0.5f) else colors.border
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (entry.isRead) 0.72f else 1f)
             .clip(RoundedCornerShape(14.dp))
             .background(colors.card)
-            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+            .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+            .padding(start = 4.dp, top = 8.dp, bottom = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        // Checkmark toggle button (48dp accessible touch target)
+        IconButton(
+            onClick = onToggleRead,
+            modifier = Modifier.testTag("note_read_check_${entry.date.toKey()}"),
+        ) {
+            Icon(
+                imageVector = if (entry.isRead) {
+                    Icons.Rounded.CheckCircle
+                } else {
+                    Icons.Outlined.RadioButtonUnchecked
+                },
+                contentDescription = if (entry.isRead) {
+                    "Отметить как непрочитанную"
+                } else {
+                    "Отметить как прочитанную"
+                },
+                tint = if (entry.isRead) colors.sharedDot else colors.noteDot,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(top = 4.dp),
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -269,9 +364,20 @@ private fun NoteItemCard(
             Text(
                 text = entry.note,
                 fontSize = 14.sp,
-                color = colors.text,
+                color = if (entry.isRead) colors.muted else colors.text,
+                textDecoration = if (entry.isRead) TextDecoration.LineThrough else TextDecoration.None,
                 lineHeight = 19.sp,
             )
+
+            if (entry.isRead) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = "Прочитано",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.sharedDot,
+                )
+            }
         }
 
         IconButton(onClick = onDelete) {

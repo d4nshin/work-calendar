@@ -83,7 +83,10 @@ class ScheduleStorage(private val context: Context) {
                                 JSONObject().apply {
                                     if (ov.type != null) put("type", ov.type.key)
                                     if (ov.hours != null) put("hours", ov.hours)
-                                    if (ov.note.isNotBlank()) put("note", ov.note)
+                                    if (ov.note.isNotBlank()) {
+                                        put("note", ov.note)
+                                        if (ov.noteRead) put("noteRead", true)
+                                    }
                                 }
                             )
                         }
@@ -176,7 +179,8 @@ class ScheduleStorage(private val context: Context) {
                             item.optDouble("hours", Double.NaN).takeIf { !it.isNaN() }?.coerceIn(0.0, 24.0)
                         } else null
                         val note = item.optString("note", "")
-                        val ov = DayOverride(type = type, hours = hours, note = note)
+                        val noteRead = item.optBoolean("noteRead", false) && note.isNotBlank()
+                        val ov = DayOverride(type = type, hours = hours, note = note, noteRead = noteRead)
                         if (!ov.isEmpty()) {
                             overrides[dateKey] = ov
                         }

@@ -167,6 +167,8 @@ fun WorkScheduleApp(
             LiquidGlassBackdrop(modifier = Modifier.fillMaxSize())
         }
 
+        val unreadNotesCount = remember(uiState.notes) { uiState.notes.count { !it.isRead } }
+
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = if (colors.isLiquidGlass) Color.Transparent else colors.bg,
@@ -176,7 +178,7 @@ fun WorkScheduleApp(
                 if (!useRail) {
                     AppBottomNavBar(
                         activeTab = uiState.activeTab,
-                        notesCount = uiState.notes.size,
+                        notesCount = unreadNotesCount,
                         onSelectTab = viewModel::selectTab,
                     )
                 }
@@ -191,7 +193,7 @@ fun WorkScheduleApp(
                 if (useRail) {
                     AppNavRail(
                         activeTab = uiState.activeTab,
-                        notesCount = uiState.notes.size,
+                        notesCount = unreadNotesCount,
                         onSelectTab = viewModel::selectTab,
                     )
                 }
@@ -233,6 +235,8 @@ fun WorkScheduleApp(
                                     notes = uiState.notes,
                                     today = uiState.today,
                                     onOpenDay = viewModel::openDayEditor,
+                                    onToggleRead = viewModel::toggleNoteRead,
+                                    onMarkAllRead = viewModel::markAllNotesRead,
                                     onDeleteNote = viewModel::deleteNoteOnly,
                                 )
                                 AppTab.SETTINGS -> SettingsTab(

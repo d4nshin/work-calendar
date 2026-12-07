@@ -15,6 +15,7 @@ data class ResolvedDay(
     val isCustomHours: Boolean,
     val isOverridden: Boolean,
     val note: String,
+    val isNoteRead: Boolean,
     val isOtherMonth: Boolean,
     val isToday: Boolean,
     val holidayName: String?,
@@ -94,6 +95,7 @@ data class NoteEntry(
     val type: ShiftType,
     val hours: Double,
     val note: String,
+    val isRead: Boolean,
     val isPast: Boolean,
     val isToday: Boolean,
 )
@@ -164,6 +166,7 @@ object ScheduleEngine {
             isCustomHours = isCustomHours,
             isOverridden = isOverridden,
             note = override?.note?.trim().orEmpty(),
+            isNoteRead = override?.noteRead == true,
             isOtherMonth = date.month != displayMonth,
             isToday = date == today,
             holidayName = holiday,
@@ -495,6 +498,7 @@ object ScheduleEngine {
                     type = resolved.type,
                     hours = resolved.hours,
                     note = note,
+                    isRead = override.noteRead,
                     isPast = date < today,
                     isToday = date == today,
                 )
