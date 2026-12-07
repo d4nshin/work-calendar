@@ -1,0 +1,685 @@
+package com.example.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.MonthStats
+import com.example.model.PayMode
+import com.example.model.SalaryBreakdown
+import com.example.model.SalaryConfig
+import com.example.model.ScheduleEngine
+import com.example.model.ShiftType
+import com.example.model.SimpleDate
+import com.example.model.YearMonthSummary
+import com.example.model.paletteFor
+import com.example.ui.theme.LocalScheduleColors
+import com.example.viewmodel.WorkScheduleUiState
+import com.example.viewmodel.WorkScheduleViewModel
+import kotlin.math.abs
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AnalyticsTab(
+    uiState: WorkScheduleUiState,
+    viewModel: WorkScheduleViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalScheduleColors.current
+    val monthTitle = remember(uiState.displayYear, uiState.displayMonth) {
+        SimpleDate(uiState.displayYear, uiState.displayMonth, 1).monthTitleRu()
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Month Selector Pill
+        AppCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.cardSub)
+                        .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                        .clickable(onClick = viewModel::prevMonth),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Предыдущий месяц",
+                        tint = colors.text,
+                    )
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = monthTitle,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.text,
+                    )
+                    Text(
+                        text = "Норма РФ: ${ScheduleEngine.formatHours(uiState.monthStats.normHours)} ч",
+                        fontSize = 11.5.sp,
+                        color = colors.muted,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.cardSub)
+                        .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                        .clickable(onClick = viewModel::nextMonth),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Следующий месяц",
+                        tint = colors.text,
+                    )
+                }
+            }
+        }
+
+        // Norm Progress & Shift Distribution Card
+        NormAndBreakdownCard(stats = uiState.monthStats)
+
+        // Salary + Advance/Final Split Card
+        SalaryFullCard(
+            config = uiState.persisted.salary,
+            breakdown = uiState.salaryBreakdown,
+            onUpdateSalary = viewModel::updateSalary,
+        )
+
+        // Yearly 12-Month Bar Chart Card
+        YearlyChartCard(
+            year = uiState.displayYear,
+            selectedMonth = uiState.displayMonth,
+            summaries = uiState.yearSummaries,
+            hasRate = uiState.salaryBreakdown.hasRate,
+            onSelectMonth = { m -> viewModel.setDisplayMonth(uiState.displayYear, m) },
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NormAndBreakdownCard(stats: MonthStats) {
+    val colors = LocalScheduleColors.current
+    val progress = if (stats.normHours > 0.0) {
+        (stats.totalHours / stats.normHours).toFloat().coerceIn(0f, 1f)
+    } else 0f
+    val delta = stats.overtimeDelta
+    val deltaLabel = when {
+        delta > 0.05 -> "Переработка +${ScheduleEngine.formatHours(delta)} ч"
+        delta < -0.05 -> "До нормы −${ScheduleEngine.formatHours(abs(delta))} ч"
+        else -> "Точно по норме"
+    }
+    val deltaColor = when {
+        delta > 0.05 -> colors.noteDot
+        delta < -0.05 -> colors.muted
+        else -> colors.sharedDot
+    }
+
+    AppCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Выполнение нормы часов",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.text,
+            )
+            Text(
+                text = "${ScheduleEngine.formatHours(stats.totalHours)} / ${ScheduleEngine.formatHours(stats.normHours)} ч",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.primary,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp)),
+            color = if (delta > 0.05) colors.noteDot else colors.primary,
+            trackColor = colors.cardSub,
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+            text = deltaLabel,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = deltaColor,
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ShiftCountBadge(ShiftType.DAY, stats.dayShifts)
+            ShiftCountBadge(ShiftType.NIGHT, stats.nightShifts)
+            ShiftCountBadge(ShiftType.FULL, stats.fullShifts)
+            ShiftCountBadge(ShiftType.EXTRA, stats.extraShifts)
+            ShiftCountBadge(ShiftType.OFF, stats.offDays)
+            if (stats.vacationDays > 0) ShiftCountBadge(ShiftType.VACATION, stats.vacationDays)
+            if (stats.sickDays > 0) ShiftCountBadge(ShiftType.SICK, stats.sickDays)
+            if (stats.holidayWorkShifts > 0) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.danger.copy(alpha = 0.14f))
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = "В праздники: ${stats.holidayWorkShifts}",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.danger,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShiftCountBadge(type: ShiftType, count: Int) {
+    if (count == 0 && type != ShiftType.DAY && type != ShiftType.OFF) return
+    val colors = LocalScheduleColors.current
+    val palette = colors.paletteFor(type)
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(palette.bg)
+            .border(1.dp, palette.border, RoundedCornerShape(8.dp))
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+    ) {
+        Text(
+            text = "${type.labelRu}: $count",
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = palette.text,
+        )
+    }
+}
+
+@Composable
+private fun SalaryFullCard(
+    config: SalaryConfig,
+    breakdown: SalaryBreakdown,
+    onUpdateSalary: ((SalaryConfig) -> SalaryConfig) -> Unit,
+) {
+    val colors = LocalScheduleColors.current
+
+    var rateText by remember { mutableStateOf(if (config.rate > 0) ScheduleEngine.formatHours(config.rate) else "") }
+    var nightPctText by remember { mutableStateOf(ScheduleEngine.formatHours(config.nightBonusPercent)) }
+    var extraMultText by remember { mutableStateOf(ScheduleEngine.formatHours(config.extraMultiplier)) }
+    var bonusText by remember { mutableStateOf(if (config.bonusAmount > 0) ScheduleEngine.formatHours(config.bonusAmount) else "") }
+
+    LaunchedEffect(config) {
+        if ((rateText.toDoubleOrNull() ?: 0.0) != config.rate) {
+            rateText = if (config.rate > 0) ScheduleEngine.formatHours(config.rate) else ""
+        }
+        if ((nightPctText.toDoubleOrNull() ?: 0.0) != config.nightBonusPercent) {
+            nightPctText = ScheduleEngine.formatHours(config.nightBonusPercent)
+        }
+        if ((extraMultText.toDoubleOrNull() ?: 0.0) != config.extraMultiplier) {
+            extraMultText = ScheduleEngine.formatHours(config.extraMultiplier)
+        }
+        if ((bonusText.toDoubleOrNull() ?: 0.0) != config.bonusAmount) {
+            bonusText = if (config.bonusAmount > 0) ScheduleEngine.formatHours(config.bonusAmount) else ""
+        }
+    }
+
+    AppCard {
+        Text(
+            text = "Расчёт зарплаты, аванс и расчёт",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.text,
+            modifier = Modifier.padding(bottom = 10.dp),
+        )
+
+        SegmentedModeBar(
+            options = PayMode.entries.map { it.labelRu },
+            selectedIndex = PayMode.entries.indexOf(config.payMode),
+            onSelect = { idx ->
+                val mode = PayMode.entries[idx]
+                onUpdateSalary { it.copy(payMode = mode) }
+            },
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        val rateLabel = when (config.payMode) {
+            PayMode.HOURLY -> "Ставка за час"
+            PayMode.PER_SHIFT -> "Ставка за смену"
+            PayMode.FIXED_SALARY -> "Оклад за месяц"
+        }
+        val rateSuffix = when (config.payMode) {
+            PayMode.HOURLY -> "₽/ч"
+            PayMode.PER_SHIFT -> "₽/см"
+            PayMode.FIXED_SALARY -> "₽"
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CompactNumberField(
+                label = rateLabel,
+                value = rateText,
+                suffix = rateSuffix,
+                onValueChange = { txt ->
+                    rateText = txt
+                    onUpdateSalary { it.copy(rate = txt.toDoubleOrNull() ?: 0.0) }
+                },
+                modifier = Modifier
+                    .weight(1.2f)
+                    .testTag("salary_rate_input"),
+            )
+            CompactNumberField(
+                label = "Премия",
+                value = bonusText,
+                suffix = "₽",
+                onValueChange = { txt ->
+                    bonusText = txt
+                    onUpdateSalary { it.copy(bonusAmount = txt.toDoubleOrNull() ?: 0.0) }
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CompactNumberField(
+                label = "Доплата ночь",
+                value = nightPctText,
+                suffix = "%",
+                onValueChange = { txt ->
+                    nightPctText = txt
+                    onUpdateSalary { it.copy(nightBonusPercent = (txt.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 300.0)) }
+                },
+                modifier = Modifier.weight(1f),
+            )
+            CompactNumberField(
+                label = "Коэф. подработки",
+                value = extraMultText,
+                suffix = "×",
+                onValueChange = { txt ->
+                    extraMultText = txt
+                    onUpdateSalary { it.copy(extraMultiplier = (txt.toDoubleOrNull() ?: 1.0).coerceIn(0.1, 10.0)) }
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        ToggleSettingRow(
+            title = "Вычесть НДФЛ 13%",
+            checked = config.deductNdfl,
+            onCheckedChange = { checked -> onUpdateSalary { it.copy(deductNdfl = checked) } },
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        ToggleSettingRow(
+            title = "Двойная оплата в праздники (×2)",
+            checked = config.doubleHolidayPay,
+            onCheckedChange = { checked -> onUpdateSalary { it.copy(doubleHolidayPay = checked) } },
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Advance (1-15) & Final (16-31) Half-Month Payouts
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HalfPayoutBox(
+                title = "Аванс (1–15)",
+                amount = ScheduleEngine.formatCurrency(breakdown.advanceHalf.netAmount),
+                detail = "${ScheduleEngine.formatHours(breakdown.advanceHalf.hours)} ч • ${breakdown.advanceHalf.shifts} см.",
+                modifier = Modifier.weight(1f),
+            )
+            HalfPayoutBox(
+                title = "Расчёт (16–31)",
+                amount = ScheduleEngine.formatCurrency(breakdown.finalHalf.netAmount),
+                detail = "${ScheduleEngine.formatHours(breakdown.finalHalf.hours)} ч • ${breakdown.finalHalf.shifts} см.",
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Detailed Breakdown
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.cardSub)
+                .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            SalaryLine("Основная (${ScheduleEngine.formatHours(breakdown.totalHours)} ч)", ScheduleEngine.formatCurrency(breakdown.basePay))
+            if (breakdown.nightBonusPay > 0.0) {
+                SalaryLine("Ночные (+${ScheduleEngine.formatHours(config.nightBonusPercent)}%)", "+${ScheduleEngine.formatCurrency(breakdown.nightBonusPay)}")
+            }
+            if (breakdown.holidayBonusPay > 0.0) {
+                SalaryLine("Праздничные ×2 (${ScheduleEngine.formatHours(breakdown.holidayHours)} ч)", "+${ScheduleEngine.formatCurrency(breakdown.holidayBonusPay)}")
+            }
+            if (breakdown.extraPay > 0.0) {
+                SalaryLine("Подработки (${ScheduleEngine.formatHours(breakdown.extraHours)} ч)", "+${ScheduleEngine.formatCurrency(breakdown.extraPay)}")
+            }
+            if (breakdown.bonusPay > 0.0) {
+                SalaryLine("Премия / надбавка", "+${ScheduleEngine.formatCurrency(breakdown.bonusPay)}")
+            }
+            if (config.deductNdfl && breakdown.ndflAmount > 0.0) {
+                SalaryLine("НДФЛ (13%)", "−${ScheduleEngine.formatCurrency(breakdown.ndflAmount)}", colors.danger)
+            }
+
+            HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 4.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (config.deductNdfl) "Итого на руки" else "Итого за месяц",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.text,
+                )
+                Text(
+                    text = ScheduleEngine.formatCurrency(breakdown.netTotal),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.primary,
+                    modifier = Modifier.testTag("salary_net_total"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HalfPayoutBox(
+    title: String,
+    amount: String,
+    detail: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalScheduleColors.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.primarySoft)
+            .padding(10.dp),
+    ) {
+        Text(text = title, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = colors.muted)
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(text = amount, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.primary, maxLines = 1)
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(text = detail, fontSize = 11.sp, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun SalaryLine(label: String, value: String, valueColor: Color? = null) {
+    val colors = LocalScheduleColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(text = label, fontSize = 12.sp, color = colors.muted, modifier = Modifier.weight(1f))
+        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = valueColor ?: colors.text)
+    }
+}
+
+@Composable
+private fun YearlyChartCard(
+    year: Int,
+    selectedMonth: Int,
+    summaries: List<YearMonthSummary>,
+    hasRate: Boolean,
+    onSelectMonth: (Int) -> Unit,
+) {
+    val colors = LocalScheduleColors.current
+    var showSalaryMetric by remember { mutableStateOf(false) }
+    val useSalary = showSalaryMetric && hasRate
+
+    val totalYearHours = remember(summaries) { summaries.sumOf { it.totalHours } }
+    val totalYearShifts = remember(summaries) { summaries.sumOf { it.workShifts } }
+    val totalYearSalary = remember(summaries) { summaries.sumOf { it.netSalary } }
+
+    AppCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text(
+                    text = "Статистика за $year год",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.text,
+                )
+                Text(
+                    text = if (useSalary) {
+                        "Всего за год: ${ScheduleEngine.formatCurrency(totalYearSalary)}"
+                    } else {
+                        "Всего: ${ScheduleEngine.formatHours(totalYearHours)} ч • $totalYearShifts см."
+                    },
+                    fontSize = 12.sp,
+                    color = colors.muted,
+                )
+            }
+            if (hasRate) {
+                ActionPillButton(
+                    text = if (useSalary) "Часы" else "Рубли",
+                    onClick = { showSalaryMetric = !showSalaryMetric },
+                    testTagName = "yearly_chart_metric_toggle",
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (summaries.size == 12) {
+            val values = summaries.map { if (useSalary) it.netSalary else it.totalHours }
+            val avgNorm = if (!useSalary) summaries.map { it.normHours }.average() else 0.0
+            val maxVal = (values.maxOrNull() ?: 1.0).coerceAtLeast(avgNorm).coerceAtLeast(1.0)
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp)
+                    .padding(horizontal = 4.dp)
+            ) {
+                val barCount = 12
+                val slotWidth = size.width / barCount
+                val barWidth = slotWidth * 0.58f
+                val maxBarHeight = size.height - 8.dp.toPx()
+
+                // Reference norm line for hours mode
+                if (!useSalary && avgNorm > 0.0) {
+                    val normY = size.height - ((avgNorm / maxVal).toFloat() * maxBarHeight)
+                    drawLine(
+                        color = colors.muted.copy(alpha = 0.45f),
+                        start = Offset(0f, normY),
+                        end = Offset(size.width, normY),
+                        strokeWidth = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
+                    )
+                }
+
+                summaries.forEachIndexed { idx, item ->
+                    val v = values[idx]
+                    val barH = ((v / maxVal).toFloat() * maxBarHeight).coerceAtLeast(4.dp.toPx())
+                    val left = idx * slotWidth + (slotWidth - barWidth) / 2f
+                    val top = size.height - barH
+                    val isSelected = item.month == selectedMonth
+
+                    drawRoundRect(
+                        color = if (isSelected) colors.primary else colors.primary.copy(alpha = 0.36f),
+                        topLeft = Offset(left, top),
+                        size = Size(barWidth, barH),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Interactive 12-month tap row
+            Row(modifier = Modifier.fillMaxWidth()) {
+                summaries.forEach { item ->
+                    val isSelected = item.month == selectedMonth
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (isSelected) colors.primarySoft else Color.Transparent)
+                            .clickable { onSelectMonth(item.month) }
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = item.shortLabel.take(1) + item.shortLabel.drop(1).take(2).lowercase(),
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) colors.primary else colors.muted,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ToggleSettingRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    subtitle: String? = null,
+    testTagName: String? = null,
+) {
+    val colors = LocalScheduleColors.current
+    val base = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(10.dp))
+        .background(colors.cardSub)
+        .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+        .clickable { onCheckedChange(!checked) }
+        .padding(horizontal = 12.dp, vertical = 6.dp)
+
+    Row(
+        modifier = if (testTagName != null) base.testTag(testTagName) else base,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = title,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.text,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    fontSize = 11.5.sp,
+                    color = colors.muted,
+                )
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = colors.primary,
+            ),
+        )
+    }
+}

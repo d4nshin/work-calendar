@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">График работы</string>
+    <string name="theme_auto">Авто</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="settings_title">Настройки</string>
+    <string name="today_button">Сегодня</string>
+    <string name="prev_month_desc">Предыдущий месяц</string>
+    <string name="next_month_desc">Следующий месяц</string>
+    <string name="calendar_hint">Нажмите на день для правки часов и заметки • Свайп ←/→ для смены месяца</string>
+    <string name="stat_month_hours">За месяц</string>
+    <string name="stat_current_week">Текущая неделя</string>
+    <string name="stat_work_shifts">Рабочих смен</string>
+    <string name="stat_days_off">Выходных</string>
+    <string name="stat_shared_off">Общих выходных</string>
+    <string name="weeks_section_title">Часы по неделям (Пн–Вс)</string>
+    <string name="salary_section_title">Расчёт зарплаты</string>
+    <string name="second_schedule_title">2-й график (общие выходные)</string>
+    <string name="schedule_settings_title">Настройки графика</string>
+    <string name="save_button">Сохранить</string>
+    <string name="reset_button">Сбросить</string>
+    <string name="cancel_button">Отмена</string>
+    <string name="close_desc">Закрыть</string>
+    <string name="widget_label">График работы (4×2) — ближайшие смены</string>
+    <string name="widget_month_label">График работы (4×4) — календарь месяца</string>
+    <string name="tab_calendar">Календарь</string>
+    <string name="tab_analytics">Аналитика</string>
+    <string name="tab_notes">Заметки</string>
+    <string name="tab_settings">Настройки</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Calendar body centered inside 66dp safe zone (x: 27..81, y: 27..81) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,34 L74,34 C77.31,34 80,36.69 80,40 L80,74 C80,77.31 77.31,80 74,80 L34,80 C30.69,80 28,77.31 28,74 L28,40 C28,36.69 30.69,34 34,34 Z" />
+    <!-- Top calendar pins -->
+    <path
+        android:fillColor="#DBEAFE"
+        android:pathData="M39,28 C40.66,28 42,29.34 42,31 L42,38 C42,39.66 40.66,41 39,41 C37.34,41 36,39.66 36,38 L36,31 C36,29.34 37.34,28 39,28 Z" />
+    <path
+        android:fillColor="#DBEAFE"
+        android:pathData="M69,28 C70.66,28 72,29.34 72,31 L72,38 C72,39.66 70.66,41 69,41 C67.34,41 66,39.66 66,38 L66,31 C66,29.34 67.34,28 69,28 Z" />
+    <!-- Calendar header bar cutout -->
+    <path
+        android:fillColor="#1D4ED8"
+        android:pathData="M34,45 L74,45 L74,48 L34,48 Z" />
+    <!-- Shift colored grid blocks representing Day, Night, Extra, Off -->
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M36,53 L47,53 C48.1,53 49,53.9 49,55 L49,62 C49,63.1 48.1,64 47,64 L36,64 C34.9,64 34,63.1 34,62 L34,55 C34,53.9 34.9,53 36,53 Z" />
+    <path
+        android:fillColor="#7C3AED"
+        android:pathData="M53,53 L64,53 C65.1,53 66,53.9 66,55 L66,62 C66,63.1 65.1,64 64,64 L53,64 C51.9,64 51,63.1 51,62 L51,55 C51,53.9 51.9,53 53,53 Z" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M36,67 L47,67 C48.1,67 49,67.9 49,69 L49,73 C49,74.1 48.1,75 47,75 L36,75 C34.9,75 34,74.1 34,73 L34,69 C34,67.9 34.9,67 36,67 Z" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M53,67 L72,67 C73.1,67 74,67.9 74,69 L74,73 C74,74.1 73.1,75 72,75 L53,75 C51.9,75 51,74.1 51,73 L51,69 C51,67.9 51.9,67 53,67 Z" />
+</vector>

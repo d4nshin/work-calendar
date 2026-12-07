@@ -1,0 +1,6 @@
+{
+  "name": "График работы",
+  "description": "Интерактивный календарь сменного графика работы с учётом часов по неделям и месяцам, заметками, расчётом зарплаты и сравнением второго графика.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

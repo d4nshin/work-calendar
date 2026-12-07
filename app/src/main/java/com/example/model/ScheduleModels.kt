@@ -1,0 +1,255 @@
+package com.example.model
+
+import androidx.compose.runtime.Immutable
+import com.example.ui.theme.ScheduleColors
+import com.example.ui.theme.ShiftPalette
+
+enum class ThemeMode(val key: String, val labelRu: String) {
+    AUTO("auto", "Авто"),
+    LIGHT("light", "Светлая"),
+    DARK("dark", "Тёмная"),
+    MATERIAL_YOU("material_you", "Material You"),
+    LIQUID_GLASS("liquid_glass", "Liquid Glass");
+
+    fun next(): ThemeMode = when (this) {
+        AUTO -> LIGHT
+        LIGHT -> DARK
+        DARK -> MATERIAL_YOU
+        MATERIAL_YOU -> LIQUID_GLASS
+        LIQUID_GLASS -> AUTO
+    }
+
+    companion object {
+        fun fromKey(key: String?): ThemeMode =
+            entries.firstOrNull { it.key == key } ?: AUTO
+    }
+}
+
+enum class ShiftType(
+    val key: String,
+    val labelRu: String,
+    val shortRu: String,
+    val defaultHours: Double,
+    val isWorking: Boolean,
+) {
+    DAY("day", "День", "День", 12.0, true),
+    NIGHT("night", "Ночь", "Ночь", 12.0, true),
+    FULL("full", "Сутки", "Сут", 24.0, true),
+    EXTRA("extra", "Подработка", "Подр", 12.0, true),
+    SLEEP("sleep", "Отсыпной", "Отс", 0.0, false),
+    OFF("off", "Выходной", "Вых", 0.0, false),
+    VACATION("vacation", "Отпуск", "Отп", 0.0, false),
+    SICK("sick", "Больничный", "Бол", 0.0, false);
+
+    companion object {
+        fun fromKey(key: String?): ShiftType? =
+            entries.firstOrNull { it.key == key }
+
+        val cycleOptions: List<ShiftType> = listOf(DAY, NIGHT, FULL, SLEEP, OFF)
+    }
+}
+
+fun ScheduleColors.paletteFor(type: ShiftType): ShiftPalette = when (type) {
+    ShiftType.DAY -> day
+    ShiftType.NIGHT -> night
+    ShiftType.FULL -> full
+    ShiftType.EXTRA -> extra
+    ShiftType.SLEEP -> sleep
+    ShiftType.OFF -> off
+    ShiftType.VACATION -> vacation
+    ShiftType.SICK -> sick
+}
+
+enum class ScheduleMode(val key: String, val labelRu: String) {
+    CYCLIC("cyclic", "Цикличный"),
+    WEEKLY("weekly", "По дням (5/2)");
+
+    companion object {
+        fun fromKey(key: String?): ScheduleMode =
+            entries.firstOrNull { it.key == key } ?: CYCLIC
+    }
+}
+
+@Immutable
+data class ScheduleConfig(
+    val mode: ScheduleMode = ScheduleMode.CYCLIC,
+    val startDate: SimpleDate = SimpleDate.today(),
+    val cycle: List<ShiftType> = listOf(
+        ShiftType.DAY,
+        ShiftType.DAY,
+        ShiftType.OFF,
+        ShiftType.OFF,
+    ),
+    val weeklyPattern: List<ShiftType> = listOf(
+        ShiftType.DAY,
+        ShiftType.DAY,
+        ShiftType.DAY,
+        ShiftType.DAY,
+        ShiftType.DAY,
+        ShiftType.OFF,
+        ShiftType.OFF,
+    ),
+)
+
+@Immutable
+data class DefaultHours(
+    val day: Double = 12.0,
+    val night: Double = 12.0,
+    val full: Double = 24.0,
+    val extra: Double = 12.0,
+) {
+    fun forType(type: ShiftType): Double = when (type) {
+        ShiftType.DAY -> day
+        ShiftType.NIGHT -> night
+        ShiftType.FULL -> full
+        ShiftType.EXTRA -> extra
+        ShiftType.SLEEP, ShiftType.OFF, ShiftType.VACATION, ShiftType.SICK -> 0.0
+    }
+}
+
+@Immutable
+data class ShiftTimes(
+    val dayRange: String = "08:00–20:00",
+    val nightRange: String = "20:00–08:00",
+    val fullRange: String = "08:00–08:00",
+    val extraRange: String = "09:00–18:00",
+) {
+    fun forType(type: ShiftType): String? = when (type) {
+        ShiftType.DAY -> dayRange.takeIf { it.isNotBlank() }
+        ShiftType.NIGHT -> nightRange.takeIf { it.isNotBlank() }
+        ShiftType.FULL -> fullRange.takeIf { it.isNotBlank() }
+        ShiftType.EXTRA -> extraRange.takeIf { it.isNotBlank() }
+        else -> null
+    }
+}
+
+@Immutable
+data class DayOverride(
+    val type: ShiftType? = null,
+    val hours: Double? = null,
+    val note: String = "",
+) {
+    fun isEmpty(): Boolean = type == null && hours == null && note.isBlank()
+}
+
+enum class PayMode(val key: String, val labelRu: String) {
+    HOURLY("hourly", "Почасовая"),
+    PER_SHIFT("shift", "За смену"),
+    FIXED_SALARY("salary", "Оклад");
+
+    companion object {
+        fun fromKey(key: String?): PayMode =
+            entries.firstOrNull { it.key == key } ?: HOURLY
+    }
+}
+
+@Immutable
+data class SalaryConfig(
+    val payMode: PayMode = PayMode.HOURLY,
+    val rate: Double = 0.0,
+    val nightBonusPercent: Double = 20.0,
+    val extraMultiplier: Double = 1.5,
+    val bonusAmount: Double = 0.0,
+    val deductNdfl: Boolean = false,
+    val doubleHolidayPay: Boolean = true,
+)
+
+@Immutable
+data class SecondScheduleConfig(
+    val enabled: Boolean = false,
+    val name: String = "Партнёр",
+    val schedule: ScheduleConfig = ScheduleConfig(
+        mode = ScheduleMode.WEEKLY,
+        startDate = SimpleDate.today(),
+        cycle = listOf(ShiftType.DAY, ShiftType.DAY, ShiftType.OFF, ShiftType.OFF),
+        weeklyPattern = listOf(
+            ShiftType.DAY,
+            ShiftType.DAY,
+            ShiftType.DAY,
+            ShiftType.DAY,
+            ShiftType.DAY,
+            ShiftType.OFF,
+            ShiftType.OFF,
+        ),
+    ),
+)
+
+@Immutable
+data class ReminderConfig(
+    val enabled: Boolean = false,
+    val hour: Int = 20,
+    val minute: Int = 0,
+    val workDaysOnly: Boolean = true,
+) {
+    fun formattedTime(): String = "%02d:%02d".format(hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+}
+
+@Immutable
+data class PersistedAppState(
+    val themeMode: ThemeMode = ThemeMode.AUTO,
+    val schedule: ScheduleConfig = ScheduleConfig(),
+    val defaultHours: DefaultHours = DefaultHours(),
+    val shiftTimes: ShiftTimes = ShiftTimes(),
+    val overrides: Map<String, DayOverride> = emptyMap(),
+    val salary: SalaryConfig = SalaryConfig(),
+    val secondSchedule: SecondScheduleConfig = SecondScheduleConfig(),
+    val reminders: ReminderConfig = ReminderConfig(),
+    val showHolidays: Boolean = true,
+)
+
+data class CyclicPreset(
+    val id: String,
+    val title: String,
+    val cycle: List<ShiftType>,
+)
+
+object SchedulePresets {
+    val cyclicPresets: List<CyclicPreset> = listOf(
+        CyclicPreset(
+            id = "2_2_day",
+            title = "2/2 (День)",
+            cycle = listOf(ShiftType.DAY, ShiftType.DAY, ShiftType.OFF, ShiftType.OFF),
+        ),
+        CyclicPreset(
+            id = "2_2_night",
+            title = "2/2 (Ночь)",
+            cycle = listOf(ShiftType.NIGHT, ShiftType.NIGHT, ShiftType.OFF, ShiftType.OFF),
+        ),
+        CyclicPreset(
+            id = "3_3",
+            title = "3/3",
+            cycle = listOf(
+                ShiftType.DAY, ShiftType.DAY, ShiftType.DAY,
+                ShiftType.OFF, ShiftType.OFF, ShiftType.OFF,
+            ),
+        ),
+        CyclicPreset(
+            id = "1_3_full",
+            title = "1/3 (Сутки)",
+            cycle = listOf(ShiftType.FULL, ShiftType.SLEEP, ShiftType.OFF, ShiftType.OFF),
+        ),
+        CyclicPreset(
+            id = "dnso",
+            title = "Д/Н/Отс/Вых",
+            cycle = listOf(ShiftType.DAY, ShiftType.NIGHT, ShiftType.SLEEP, ShiftType.OFF),
+        ),
+        CyclicPreset(
+            id = "4_2",
+            title = "4/2",
+            cycle = listOf(
+                ShiftType.DAY, ShiftType.DAY, ShiftType.DAY, ShiftType.DAY,
+                ShiftType.OFF, ShiftType.OFF,
+            ),
+        ),
+    )
+
+    val weekly52: List<ShiftType> = listOf(
+        ShiftType.DAY, ShiftType.DAY, ShiftType.DAY, ShiftType.DAY, ShiftType.DAY,
+        ShiftType.OFF, ShiftType.OFF,
+    )
+
+    val weekly61: List<ShiftType> = listOf(
+        ShiftType.DAY, ShiftType.DAY, ShiftType.DAY, ShiftType.DAY, ShiftType.DAY,
+        ShiftType.DAY, ShiftType.OFF,
+    )
+}

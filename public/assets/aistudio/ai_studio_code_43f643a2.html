@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="auto">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#f3f4f6" id="meta-theme-color">
+  <title>График работы</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      --bg: #f3f4f6;
+      --card: #ffffff;
+      --card-sub: #f8fafc;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --primary: #2563eb;
+      --primary-soft: rgba(37, 99, 235, 0.12);
+      --danger: #dc2626;
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+
+      /* Цвета смен (светлая) */
+      --day-bg: #dbeafe; --day-text: #1e40af; --day-border: #93c5fd;
+      --night-bg: #ede9fe; --night-text: #5b21b6; --night-border: #c4b5fd;
+      --full-bg: #cffafe; --full-text: #155e75; --full-border: #67e8f9;
+      --extra-bg: #fef3c7; --extra-text: #92400e; --extra-border: #fcd34d;
+      --sleep-bg: #e2e8f0; --sleep-text: #475569; --sleep-border: #cbd5e1;
+      --off-bg: #f9fafb; --off-text: #9ca3af; --off-border: #e5e7eb;
+      --vac-bg: #dcfce7; --vac-text: #166534; --vac-border: #86efac;
+      --sick-bg: #fee2e2; --sick-text: #991b1b; --sick-border: #fca5a5;
+
+      --note-dot: #f59e0b;
+      --shared-dot: #10b981;
+      --custom-hr: #dc2626;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      html[data-theme="auto"] {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --card-sub: #0f172a;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --border: #334155;
+        --primary: #3b82f6;
+        --primary-soft: rgba(59, 130, 246, 0.2);
+        --danger: #f87171;
+        --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+
+        --day-bg: #172554; --day-text: #93c5fd; --day-border: #1d4ed8;
+        --night-bg: #2e1065; --night-text: #c4b5fd; --night-border: #6d28d9;
+        --full-bg: #083344; --full-text: #67e8f9; --full-border: #0e7490;
+        --extra-bg: #451a03; --extra-text: #fcd34d; --extra-border: #b45309;
+        --sleep-bg: #1e293b; --sleep-text: #cbd5e1; --sleep-border: #475569;
+        --off-bg: #162032; --off-text: #64748b; --off-border: #253349;
+        --vac-bg: #052e16; --vac-text: #86efac; --vac-border: #15803d;
+        --sick-bg: #450a0a; --sick-text: #fca5a5; --sick-border: #b91c1c;
+
+        --custom-hr: #fb923c;
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-sub: #0f172a;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #334155;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.2);
+      --danger: #f87171;
+      --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+
+      --day-bg: #172554; --day-text: #93c5fd; --day-border: #1d4ed8;
+      --night-bg: #2e1065; --night-text: #c4b5fd; --night-border: #6d28d9;
+      --full-bg: #083344; --full-text: #67e8f9; --full-border: #0e7490;
+      --extra-bg: #451a03; --extra-text: #fcd34d; --extra-border: #b45309;
+      --sleep-bg: #1e293b; --sleep-text: #cbd5e1; --sleep-border: #475569;
+      --off-bg: #162032; --off-text: #64748b; --off-border: #253349;
+      --vac-bg: #052e16; --vac-text: #86efac; --vac-border: #15803d;
+      --sick-bg: #450a0a; --sick-text: #fca5a5; --sick-border: #b91c1c;
+
+      --custom-hr: #fb923c;
+    }
+
+    html[data-theme="light"] {
+      color-scheme: light;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+      padding-bottom: 36px;
+      line-height: 1.4;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    /* Шапка */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+
+    header h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .btn {
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: transform 0.1s, opacity 0.15s;
+    }
+
+    .btn:active { transform: scale(0.96); }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-danger { color: var(--danger); }
+
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    /* Календарь */
+    .cal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+
+    .cal-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      text-transform: capitalize;
+    }
+
+    .cal-nav {
+      display: flex;
+      gap: 5px;
+    }
+
+    .cal-nav .btn {
+      padding: 7px 10px;
+    }
+
+    .cal-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      text-align: center;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      touch-action: pan-y;
+    }
+
+    .cal-cell {
+      min-height: 58px;
+      padding: 5px;
+      border-radius: 10px;
+      border: 1px solid var(--off-border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: var(--off-bg);
+      color: var(--off-text);
+      cursor: pointer;
+      user-select: none;
+      position: relative;
+      transition: transform 0.1s;
+    }
+
+    .cal-cell:active { transform: scale(0.95); }
+    .cal-cell.other-month { opacity: 0.38; }
+
+    .cal-cell.day { background: var(--day-bg); border-color: var(--day-border); color: var(--day-text); }
+    .cal-cell.night { background: var(--night-bg); border-color: var(--night-border); color: var(--night-text); }
+    .cal-cell.full { background: var(--full-bg); border-color: var(--full-border); color: var(--full-text); }
+    .cal-cell.extra { background: var(--extra-bg); border-color: var(--extra-border); color: var(--extra-text); }
+    .cal-cell.sleep { background: var(--sleep-bg); border-color: var(--sleep-border); color: var(--sleep-text); }
+    .cal-cell.off { background: var(--off-bg); border-color: var(--off-border); color: var(--off-text); }
+    .cal-cell.vacation { background: var(--vac-bg); border-color: var(--vac-border); color: var(--vac-text); }
+    .cal-cell.sick { background: var(--sick-bg); border-color: var(--sick-border); color: var(--sick-text); }
+
+    .cal-cell.today {
+      box-shadow: 0 0 0 2px var(--primary);
+      z-index: 1;
+    }
+
+    .cal-cell.week-highlight {
+      outline: 2px solid var(--primary);
+      outline-offset: -1px;
+    }
+
+    .cell-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 2px;
+    }
+
+    .cell-date {
+      font-weight: 700;
+      font-size: 0.9rem;
+      line-height: 1.1;
+    }
+
+    .cell-hrs {
+      font-size: 0.65rem;
+      font-weight: 700;
+      opacity: 0.85;
+      line-height: 1.1;
+    }
+
+    .cell-hrs.custom {
+      color: var(--custom-hr);
+      opacity: 1;
+    }
+
+    .cell-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .cell-badge {
+      font-size: 0.67rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .cell-dots {
+      display: flex;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+    .dot-note { background: var(--note-dot); }
+    .dot-shared { background: var(--shared-dot); }
+
+    .cal-hint {
+      text-align: center;
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    /* Статистика */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (min-width: 540px) {
+      .stats-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    .stat-box {
+      background: var(--card-sub);
+      border: 1px solid var(--border);
+      padding: 10px;
+      border-radius: 12px;
+    }
+
+    .stat-box.accent {
+      background: var(--primary-soft);
+      border-color: transparent;
+    }
+
+    .stat-val {
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    .stat-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Часы по неделям */
+    .weeks-section {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .weeks-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+      lette
