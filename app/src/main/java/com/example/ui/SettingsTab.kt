@@ -195,6 +195,46 @@ fun SettingsTab(
                 checked = uiState.persisted.showHolidays,
                 onCheckedChange = viewModel::setShowHolidays,
             )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.cardSub)
+                    .border(
+                        width = 1.dp,
+                        color = if (uiState.monthStats.isCustomNorm) colors.primary.copy(alpha = 0.45f) else colors.border,
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                    .clickable(onClick = viewModel::openNormEditor)
+                    .testTag("settings_edit_hour_targets")
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = "Личная цель часов (месяц и неделя)",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.text,
+                    )
+                    Text(
+                        text = "Месяц: ${ScheduleEngine.formatHours(uiState.monthStats.normHours)} ч (${if (uiState.monthStats.isCustomNorm) "своя" else "РФ"}) • Неделя: ${ScheduleEngine.formatHours(uiState.persisted.weeklyTargetHours)} ч",
+                        fontSize = 11.5.sp,
+                        color = colors.muted,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = "Настроить личную цель часов",
+                    tint = colors.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
 
         // 3. 2nd Schedule Comparison

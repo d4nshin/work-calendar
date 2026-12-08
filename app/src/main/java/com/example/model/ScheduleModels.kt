@@ -199,6 +199,8 @@ data class PersistedAppState(
     val secondSchedule: SecondScheduleConfig = SecondScheduleConfig(),
     val reminders: ReminderConfig = ReminderConfig(),
     val showHolidays: Boolean = true,
+    val customMonthlyTargets: Map<String, Double> = emptyMap(),
+    val weeklyTargetHours: Double = 40.0,
 )
 
 data class CyclicPreset(

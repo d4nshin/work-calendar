@@ -30,15 +30,21 @@ data class WeekRow(
     val endDate: SimpleDate,
     val days: List<ResolvedDay>,
     val totalHours: Double,
+    val targetHours: Double,
     val workShifts: Int,
     val isCurrentWeek: Boolean,
-)
+) {
+    val deltaHours: Double get() = totalHours - targetHours
+}
 
 @Immutable
 data class MonthStats(
     val totalHours: Double,
     val normHours: Double,
+    val rfNormHours: Double,
+    val isCustomNorm: Boolean,
     val currentWeekHours: Double,
+    val weeklyTargetHours: Double,
     val workShifts: Int,
     val dayShifts: Int,
     val nightShifts: Int,
@@ -52,6 +58,7 @@ data class MonthStats(
     val sharedOffDates: List<SimpleDate>,
 ) {
     val overtimeDelta: Double get() = totalHours - normHours
+    val currentWeekDelta: Double get() = currentWeekHours - weeklyTargetHours
 }
 
 @Immutable
@@ -106,6 +113,7 @@ data class YearMonthSummary(
     val shortLabel: String,
     val totalHours: Double,
     val normHours: Double,
+    val isCustomNorm: Boolean = false,
     val netSalary: Double,
     val workShifts: Int,
 )
@@ -116,6 +124,17 @@ object ScheduleEngine {
         "Янв", "Фев", "Мар", "Апр", "Май", "Июн",
         "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"
     )
+
+    fun monthKey(year: Int, month: Int): String = "%04d-%02d".format(year, month)
+
+    fun resolveMonthlyTarget(year: Int, month: Int, state: PersistedAppState): Pair<Double, Boolean> {
+        val custom = state.customMonthlyTargets[monthKey(year, month)]
+        return if (custom != null) {
+            custom to true
+        } else {
+            RussianHolidays.monthlyNormHours(year, month) to false
+        }
+    }
 
     fun resolveBaseShift(date: SimpleDate, config: ScheduleConfig): ShiftType {
         return when (config.mode) {
@@ -206,6 +225,7 @@ object ScheduleEngine {
                     endDate = days.last().date,
                     days = days,
                     totalHours = totalHours,
+                    targetHours = state.weeklyTargetHours,
                     workShifts = workShifts,
                     isCurrentWeek = isCurrentWeek,
                 )
@@ -293,10 +313,16 @@ object ScheduleEngine {
             }
         }
 
+        val rfNorm = RussianHolidays.monthlyNormHours(year, month)
+        val (activeTarget, isCustom) = resolveMonthlyTarget(year, month, state)
+
         return MonthStats(
             totalHours = totalHours,
-            normHours = RussianHolidays.monthlyNormHours(year, month),
+            normHours = activeTarget,
+            rfNormHours = rfNorm,
+            isCustomNorm = isCustom,
             currentWeekHours = computeCurrentWeekHours(today, state),
+            weeklyTargetHours = state.weeklyTargetHours,
             workShifts = workShifts,
             dayShifts = dayShifts,
             nightShifts = nightShifts,
@@ -519,6 +545,7 @@ object ScheduleEngine {
                 shortLabel = SHORT_MONTHS[month - 1],
                 totalHours = stats.totalHours,
                 normHours = stats.normHours,
+                isCustomNorm = stats.isCustomNorm,
                 netSalary = salary.netTotal,
                 workShifts = stats.workShifts,
             )

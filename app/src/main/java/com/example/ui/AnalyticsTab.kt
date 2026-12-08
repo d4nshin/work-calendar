@@ -25,11 +25,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -69,6 +71,7 @@ import com.example.ui.theme.LocalScheduleColors
 import com.example.viewmodel.WorkScheduleUiState
 import com.example.viewmodel.WorkScheduleViewModel
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -129,9 +132,14 @@ fun AnalyticsTab(
                         )
                     }
                     Text(
-                        text = "Норма РФ: ${ScheduleEngine.formatHours(uiState.monthStats.normHours)} ч",
+                        text = if (uiState.monthStats.isCustomNorm) {
+                            "Личная цель: ${ScheduleEngine.formatHours(uiState.monthStats.normHours)} ч"
+                        } else {
+                            "Норма РФ: ${ScheduleEngine.formatHours(uiState.monthStats.normHours)} ч"
+                        },
                         fontSize = 11.5.sp,
-                        color = colors.muted,
+                        fontWeight = if (uiState.monthStats.isCustomNorm) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (uiState.monthStats.isCustomNorm) colors.primary else colors.muted,
                     )
                 }
 
@@ -154,7 +162,10 @@ fun AnalyticsTab(
         }
 
         // Norm Progress & Shift Distribution Card
-        NormAndBreakdownCard(stats = uiState.monthStats)
+        NormAndBreakdownCard(
+            stats = uiState.monthStats,
+            onOpenNormEditor = viewModel::openNormEditor,
+        )
 
         // Salary + Advance/Final Split Card
         SalaryFullCard(
@@ -178,20 +189,51 @@ fun AnalyticsTab(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NormAndBreakdownCard(stats: MonthStats) {
+private fun NormAndBreakdownCard(
+    stats: MonthStats,
+    onOpenNormEditor: () -> Unit,
+) {
     val colors = LocalScheduleColors.current
     val progress = if (stats.normHours > 0.0) {
         (stats.totalHours / stats.normHours).toFloat().coerceIn(0f, 1f)
     } else 0f
+    val pct = if (stats.normHours > 0.0) {
+        ((stats.totalHours / stats.normHours) * 100.0).roundToInt()
+    } else 0
     val delta = stats.overtimeDelta
+    val deltaShort = when {
+        delta > 0.05 -> "+${ScheduleEngine.formatHours(delta)} ч"
+        delta < -0.05 -> "−${ScheduleEngine.formatHours(abs(delta))} ч"
+        else -> "0 ч"
+    }
     val deltaLabel = when {
         delta > 0.05 -> "Переработка +${ScheduleEngine.formatHours(delta)} ч"
-        delta < -0.05 -> "До нормы −${ScheduleEngine.formatHours(abs(delta))} ч"
-        else -> "Точно по норме"
+        delta < -0.05 -> if (stats.isCustomNorm) {
+            "До цели −${ScheduleEngine.formatHours(abs(delta))} ч"
+        } else {
+            "До нормы −${ScheduleEngine.formatHours(abs(delta))} ч"
+        }
+        else -> if (stats.isCustomNorm) "Точно по цели" else "Точно по норме"
     }
     val deltaColor = when {
         delta > 0.05 -> colors.noteDot
         delta < -0.05 -> colors.muted
+        else -> colors.sharedDot
+    }
+
+    val weekTarget = stats.weeklyTargetHours
+    val weekProgress = if (weekTarget > 0.0) {
+        (stats.currentWeekHours / weekTarget).toFloat().coerceIn(0f, 1f)
+    } else 0f
+    val weekDelta = stats.currentWeekDelta
+    val weekDeltaLabel = when {
+        weekDelta > 0.05 -> "Сверх цели +${ScheduleEngine.formatHours(weekDelta)} ч"
+        weekDelta < -0.05 -> "Осталось −${ScheduleEngine.formatHours(abs(weekDelta))} ч"
+        else -> "Цель недели выполнена"
+    }
+    val weekDeltaColor = when {
+        weekDelta > 0.05 -> colors.noteDot
+        weekDelta < -0.05 -> colors.muted
         else -> colors.sharedDot
     }
 
@@ -201,21 +243,71 @@ private fun NormAndBreakdownCard(stats: MonthStats) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Выполнение нормы часов",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.text,
-            )
-            Text(
-                text = "${ScheduleEngine.formatHours(stats.totalHours)} / ${ScheduleEngine.formatHours(stats.normHours)} ч",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.primary,
+            Column(
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "План и факт часов",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.text,
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (stats.isCustomNorm) colors.primarySoft else colors.cardSub)
+                        .border(
+                            width = 1.dp,
+                            color = if (stats.isCustomNorm) colors.primary.copy(alpha = 0.35f) else colors.border,
+                            shape = RoundedCornerShape(6.dp),
+                        )
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = if (stats.isCustomNorm) "Личная цель" else "Норма РФ",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (stats.isCustomNorm) colors.primary else colors.muted,
+                    )
+                }
+            }
+            ActionPillButton(
+                text = "Цель",
+                icon = Icons.Rounded.Tune,
+                onClick = onOpenNormEditor,
+                testTagName = "analytics_edit_norm_button",
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // 3-column Actual / Target / Delta comparison tiles
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            NormMetricTile(
+                label = "Факт",
+                value = "${ScheduleEngine.formatHours(stats.totalHours)} ч",
+                valueColor = colors.text,
+                modifier = Modifier.weight(1f),
+            )
+            NormMetricTile(
+                label = "Цель",
+                value = "${ScheduleEngine.formatHours(stats.normHours)} ч",
+                valueColor = colors.primary,
+                modifier = Modifier.weight(1f),
+            )
+            NormMetricTile(
+                label = "Разница",
+                value = deltaShort,
+                valueColor = deltaColor,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
 
         val animatedProgress by animateFloatAsState(
             targetValue = progress,
@@ -235,12 +327,91 @@ private fun NormAndBreakdownCard(stats: MonthStats) {
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        Text(
-            text = deltaLabel,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = deltaColor,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "$deltaLabel • $pct%",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = deltaColor,
+            )
+            if (stats.isCustomNorm) {
+                Text(
+                    text = "Норма РФ: ${ScheduleEngine.formatHours(stats.rfNormHours)} ч",
+                    fontSize = 11.sp,
+                    color = colors.muted,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Weekly Target Comparison Box
+        val animatedWeekProgress by animateFloatAsState(
+            targetValue = weekProgress,
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 260f),
+            label = "week_progress_anim",
         )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.cardSub)
+                .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenNormEditor)
+                .testTag("analytics_weekly_target_card")
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Текущая неделя",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.text,
+                )
+                Text(
+                    text = "${ScheduleEngine.formatHours(stats.currentWeekHours)} / ${ScheduleEngine.formatHours(weekTarget)} ч",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.primary,
+                )
+            }
+            LinearProgressIndicator(
+                progress = { animatedWeekProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = if (weekDelta > 0.05) colors.noteDot else colors.primary,
+                trackColor = colors.card,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = weekDeltaLabel,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = weekDeltaColor,
+                )
+                Text(
+                    text = "Нажать для правки",
+                    fontSize = 10.5.sp,
+                    color = colors.muted,
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -272,6 +443,41 @@ private fun NormAndBreakdownCard(stats: MonthStats) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NormMetricTile(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalScheduleColors.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.cardSub)
+            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.muted,
+            maxLines = 1,
+        )
+        Text(
+            text = value,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -659,6 +865,13 @@ private fun YearlyChartCard(
                             color = if (isSelected) colors.primary else colors.muted,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(if (item.isCustomNorm) colors.primary else Color.Transparent),
                         )
                     }
                 }

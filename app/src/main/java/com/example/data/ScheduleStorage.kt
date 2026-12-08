@@ -122,6 +122,15 @@ class ScheduleStorage(private val context: Context) {
                     put("workDaysOnly", state.reminders.workDaysOnly)
                 }
             )
+            root.put("weeklyTargetHours", state.weeklyTargetHours)
+            root.put(
+                "customMonthlyTargets",
+                JSONObject().apply {
+                    state.customMonthlyTargets.forEach { (monthKey, hours) ->
+                        put(monthKey, hours)
+                    }
+                }
+            )
             return if (pretty) root.toString(2) else root.toString()
         }
 
@@ -226,6 +235,24 @@ class ScheduleStorage(private val context: Context) {
                     defaults.reminders
                 }
 
+                val weeklyTargetHours = root.optDouble("weeklyTargetHours", defaults.weeklyTargetHours)
+                    .takeIf { !it.isNaN() }
+                    ?.coerceIn(0.0, 168.0)
+                    ?: defaults.weeklyTargetHours
+
+                val customMonthlyTargets = mutableMapOf<String, Double>()
+                val mtObj = root.optJSONObject("customMonthlyTargets")
+                if (mtObj != null) {
+                    val keys = mtObj.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val value = mtObj.optDouble(key, Double.NaN)
+                        if (!value.isNaN() && key.matches(Regex("^\\d{4}-\\d{2}$"))) {
+                            customMonthlyTargets[key] = value.coerceIn(0.0, 744.0)
+                        }
+                    }
+                }
+
                 PersistedAppState(
                     themeMode = themeMode,
                     schedule = schedule,
@@ -236,6 +263,8 @@ class ScheduleStorage(private val context: Context) {
                     secondSchedule = secondSchedule,
                     reminders = reminders,
                     showHolidays = showHolidays,
+                    customMonthlyTargets = customMonthlyTargets,
+                    weeklyTargetHours = weeklyTargetHours,
                 )
             } catch (_: Exception) {
                 null

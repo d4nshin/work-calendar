@@ -189,9 +189,10 @@ fun WorkScheduleApp(
 
     // Back button behavior for overlays and secondary tabs
     BackHandler(
-        enabled = uiState.editingDay != null || uiState.selectionMode || uiState.activeTab != AppTab.CALENDAR
+        enabled = uiState.isNormDialogOpen || uiState.editingDay != null || uiState.selectionMode || uiState.activeTab != AppTab.CALENDAR
     ) {
         when {
+            uiState.isNormDialogOpen -> viewModel.closeNormEditor()
             uiState.editingDay != null -> viewModel.closeDayEditor()
             uiState.selectionMode -> viewModel.clearSelection()
             uiState.activeTab != AppTab.CALENDAR -> viewModel.selectTab(AppTab.CALENDAR)
@@ -343,6 +344,24 @@ fun WorkScheduleApp(
             },
             onReset = {
                 viewModel.resetDayOverride(day.date)
+            },
+        )
+    }
+
+    // Per-Month & Weekly Hour Target Editor
+    if (uiState.isNormDialogOpen) {
+        HourTargetDialog(
+            year = uiState.displayYear,
+            month = uiState.displayMonth,
+            stats = uiState.monthStats,
+            onDismiss = viewModel::closeNormEditor,
+            onSave = { customMonthTarget, weeklyTarget ->
+                viewModel.saveHourTargets(
+                    year = uiState.displayYear,
+                    month = uiState.displayMonth,
+                    customMonthTarget = customMonthTarget,
+                    weeklyTarget = weeklyTarget,
+                )
             },
         )
     }

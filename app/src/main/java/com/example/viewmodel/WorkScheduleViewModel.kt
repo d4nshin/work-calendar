@@ -76,6 +76,8 @@ data class WorkScheduleUiState(
     ),
     val notes: List<NoteEntry> = emptyList(),
     val yearSummaries: List<YearMonthSummary> = emptyList(),
+    val isSummaryExpanded: Boolean = false,
+    val isNormDialogOpen: Boolean = false,
 )
 
 private data class NavState(
@@ -86,6 +88,8 @@ private data class NavState(
     val editingDate: SimpleDate? = null,
     val selectionMode: Boolean = false,
     val selectedDates: Set<SimpleDate> = emptySet(),
+    val isSummaryExpanded: Boolean = false,
+    val isNormDialogOpen: Boolean = false,
 )
 
 class WorkScheduleViewModel(application: Application) : AndroidViewModel(application) {
@@ -148,6 +152,8 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
             todayStatus = todayStatus,
             notes = cachedNotes,
             yearSummaries = cachedYearSummaries,
+            isSummaryExpanded = nav.isSummaryExpanded,
+            isNormDialogOpen = nav.isNormDialogOpen,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -247,6 +253,45 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
             nav.copy(
                 highlightedWeekIndex = if (nav.highlightedWeekIndex == weekIndex) null else weekIndex
             )
+        }
+    }
+
+    fun toggleCalendarSummaryExpanded() {
+        navState.update { it.copy(isSummaryExpanded = !it.isSummaryExpanded) }
+    }
+
+    fun openNormEditor() {
+        navState.update { it.copy(isNormDialogOpen = true) }
+    }
+
+    fun closeNormEditor() {
+        navState.update { it.copy(isNormDialogOpen = false) }
+    }
+
+    fun saveHourTargets(year: Int, month: Int, customMonthTarget: Double?, weeklyTarget: Double) {
+        val key = ScheduleEngine.monthKey(year, month)
+        val clampedWeekly = weeklyTarget.coerceIn(0.0, 168.0)
+        updatePersisted { state ->
+            val nextTargets = state.customMonthlyTargets.toMutableMap()
+            if (customMonthTarget == null) {
+                nextTargets.remove(key)
+            } else {
+                nextTargets[key] = customMonthTarget.coerceIn(0.0, 744.0)
+            }
+            state.copy(
+                customMonthlyTargets = nextTargets,
+                weeklyTargetHours = clampedWeekly,
+            )
+        }
+        closeNormEditor()
+    }
+
+    fun resetMonthTargetToRf(year: Int, month: Int) {
+        val key = ScheduleEngine.monthKey(year, month)
+        updatePersisted { state ->
+            val nextTargets = state.customMonthlyTargets.toMutableMap()
+            nextTargets.remove(key)
+            state.copy(customMonthlyTargets = nextTargets)
         }
     }
 

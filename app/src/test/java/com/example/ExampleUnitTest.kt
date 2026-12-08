@@ -105,4 +105,37 @@ class ExampleUnitTest {
         assertTrue(ics.contains("BEGIN:VEVENT"))
         assertTrue(ics.contains("Подработка"))
     }
+
+    @Test
+    fun customMonthlyAndWeeklyTargets_computeDeltasAndFallBackToRfNorm() {
+        val anchor = SimpleDate(2026, 12, 1)
+        val decKey = ScheduleEngine.monthKey(2026, 12)
+        val state = PersistedAppState(
+            schedule = ScheduleConfig(mode = ScheduleMode.WEEKLY, startDate = anchor),
+            defaultHours = DefaultHours(day = 8.0, night = 8.0, full = 24.0, extra = 6.0),
+            customMonthlyTargets = mapOf(decKey to 150.0),
+            weeklyTargetHours = 36.0,
+        )
+
+        val decStats = ScheduleEngine.computeMonthStats(2026, 12, state, anchor)
+        assertTrue(decStats.isCustomNorm)
+        assertEquals(150.0, decStats.normHours, 0.001)
+        assertEquals(decStats.totalHours - 150.0, decStats.overtimeDelta, 0.001)
+        assertEquals(36.0, decStats.weeklyTargetHours, 0.001)
+        assertEquals(decStats.currentWeekHours - 36.0, decStats.currentWeekDelta, 0.001)
+
+        val weeks = ScheduleEngine.buildMonthWeeks(2026, 12, state, anchor)
+        assertTrue(weeks.isNotEmpty())
+        assertEquals(36.0, weeks.first().targetHours, 0.001)
+        assertEquals(weeks.first().totalHours - 36.0, weeks.first().deltaHours, 0.001)
+
+        val novStats = ScheduleEngine.computeMonthStats(2026, 11, state, anchor)
+        assertTrue(!novStats.isCustomNorm)
+        assertEquals(novStats.rfNormHours, novStats.normHours, 0.001)
+
+        val yearSummaries = ScheduleEngine.computeYearSummaries(2026, state, anchor)
+        assertTrue(yearSummaries[11].isCustomNorm)
+        assertEquals(150.0, yearSummaries[11].normHours, 0.001)
+        assertTrue(!yearSummaries[10].isCustomNorm)
+    }
 }

@@ -44,9 +44,12 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -326,25 +329,23 @@ fun CalendarTab(
                 }
             }
 
-            // Hint & compact legend
-            Text(
-                text = if (uiState.selectionMode) {
-                    "Нажимайте на дни или выберите начало и конец → «Диапазон»"
-                } else {
-                    "Удерживайте или нажмите день для меню правки • Чекбокс сверху — массовый выбор"
-                },
-                fontSize = 11.5.sp,
-                color = colors.muted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-            )
+            // Selection hint only when multi-select is active (keeps main screen uncluttered)
+            AnimatedVisibility(visible = uiState.selectionMode) {
+                Text(
+                    text = "Нажимайте на дни или выберите начало и конец → «Диапазон»",
+                    fontSize = 11.5.sp,
+                    color = colors.muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                )
+            }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp),
+                    .padding(top = 8.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -358,32 +359,29 @@ fun CalendarTab(
                     DotLegend(color = colors.sharedDot, label = "Общий вых.")
                 }
             }
-
-            HorizontalDivider(
-                color = colors.border,
-                modifier = Modifier.padding(vertical = 12.dp),
-            )
-
-            CalendarStatsGrid(
-                stats = uiState.monthStats,
-                salaryBreakdown = uiState.salaryBreakdown,
-                secondScheduleEnabled = uiState.persisted.secondSchedule.enabled,
-            )
-
-            HorizontalDivider(
-                color = colors.border,
-                modifier = Modifier.padding(vertical = 12.dp),
-            )
-
-            WeeksBreakdownSection(
-                weeks = uiState.weeks,
-                highlightedWeekIndex = uiState.highlightedWeekIndex,
-                onWeekClick = { idx ->
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    viewModel.toggleHighlightWeek(idx)
-                },
-            )
         }
+
+        // Collapsible Summary & Weeks Card (collapsed by default to keep calendar clean)
+        CollapsibleCalendarSummaryCard(
+            stats = uiState.monthStats,
+            salaryBreakdown = uiState.salaryBreakdown,
+            weeks = uiState.weeks,
+            highlightedWeekIndex = uiState.highlightedWeekIndex,
+            secondScheduleEnabled = uiState.persisted.secondSchedule.enabled,
+            expanded = uiState.isSummaryExpanded,
+            onToggleExpanded = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.toggleCalendarSummaryExpanded()
+            },
+            onOpenNormEditor = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.openNormEditor()
+            },
+            onWeekClick = { idx ->
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.toggleHighlightWeek(idx)
+            },
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
     }
@@ -831,6 +829,202 @@ private fun DotLegend(color: Color, label: String) {
 }
 
 @Composable
+private fun CollapsibleCalendarSummaryCard(
+    stats: MonthStats,
+    salaryBreakdown: SalaryBreakdown,
+    weeks: List<WeekRow>,
+    highlightedWeekIndex: Int?,
+    secondScheduleEnabled: Boolean,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onOpenNormEditor: () -> Unit,
+    onWeekClick: (Int) -> Unit,
+) {
+    val colors = LocalScheduleColors.current
+    val delta = stats.overtimeDelta
+    val deltaBadgeText = when {
+        delta > 0.05 -> "+${ScheduleEngine.formatHours(delta)} ч"
+        delta < -0.05 -> "−${ScheduleEngine.formatHours(abs(delta))} ч"
+        else -> "Норма"
+    }
+    val deltaColor = when {
+        delta > 0.05 -> colors.noteDot
+        delta < -0.05 -> colors.muted
+        else -> colors.sharedDot
+    }
+    val progress = if (stats.normHours > 0.0) {
+        (stats.totalHours / stats.normHours).toFloat().coerceIn(0f, 1f)
+    } else 0f
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 260f),
+        label = "cal_summary_progress",
+    )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+        label = "cal_summary_chevron",
+    )
+
+    AppCard {
+        // Compact header strip — always visible
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onToggleExpanded)
+                .testTag("calendar_summary_toggle")
+                .padding(vertical = 2.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "${ScheduleEngine.formatHours(stats.totalHours)} / ${ScheduleEngine.formatHours(stats.normHours)} ч",
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.text,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (stats.isCustomNorm) colors.primarySoft else colors.cardSub
+                                )
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = if (stats.isCustomNorm) "Личная цель" else "Норма РФ",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (stats.isCustomNorm) colors.primary else colors.muted,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (expanded) {
+                            "Свернуть статистику и недели"
+                        } else {
+                            "Статистика и недели (${stats.workShifts} см.)"
+                        },
+                        fontSize = 11.5.sp,
+                        color = colors.muted,
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(deltaColor.copy(alpha = 0.16f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = deltaBadgeText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = deltaColor,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = if (expanded) "Свернуть итоги" else "Развернуть итоги",
+                        tint = colors.muted,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .graphicsLayer { rotationZ = chevronRotation },
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = when {
+                    delta > 0.05 -> colors.noteDot
+                    delta >= -0.05 -> colors.sharedDot
+                    else -> colors.primary
+                },
+                trackColor = colors.cardSub,
+            )
+        }
+
+        // Collapsible detailed stats & weeks breakdown
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(200)),
+            exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 380f)) + fadeOut(tween(150)),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(
+                    color = colors.border,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (stats.isCustomNorm) {
+                            "Цель месяца: ${ScheduleEngine.formatHours(stats.normHours)} ч (РФ: ${ScheduleEngine.formatHours(stats.rfNormHours)} ч)"
+                        } else {
+                            "По норме РФ: ${ScheduleEngine.formatHours(stats.normHours)} ч"
+                        },
+                        fontSize = 11.5.sp,
+                        color = colors.muted,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ActionPillButton(
+                        text = "Цель",
+                        icon = Icons.Rounded.Tune,
+                        onClick = onOpenNormEditor,
+                        testTagName = "calendar_edit_norm_button",
+                    )
+                }
+
+                CalendarStatsGrid(
+                    stats = stats,
+                    salaryBreakdown = salaryBreakdown,
+                    secondScheduleEnabled = secondScheduleEnabled,
+                )
+
+                HorizontalDivider(
+                    color = colors.border,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+
+                WeeksBreakdownSection(
+                    weeks = weeks,
+                    weeklyTargetHours = stats.weeklyTargetHours,
+                    highlightedWeekIndex = highlightedWeekIndex,
+                    onWeekClick = onWeekClick,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CalendarStatsGrid(
     stats: MonthStats,
     salaryBreakdown: SalaryBreakdown,
@@ -839,9 +1033,20 @@ private fun CalendarStatsGrid(
     val colors = LocalScheduleColors.current
     val delta = stats.overtimeDelta
     val deltaStr = when {
-        delta > 0.05 -> "+${ScheduleEngine.formatHours(delta)}ч к норме"
-        delta < -0.05 -> "−${ScheduleEngine.formatHours(abs(delta))}ч до нормы"
-        else -> "ровно по норме"
+        delta > 0.05 -> "+${ScheduleEngine.formatHours(delta)}ч к цели"
+        delta < -0.05 -> "−${ScheduleEngine.formatHours(abs(delta))}ч до цели"
+        else -> "ровно по цели"
+    }
+    val weekDelta = stats.currentWeekDelta
+    val weekSub = if (stats.weeklyTargetHours > 0.0) {
+        val sign = when {
+            weekDelta > 0.05 -> "+${ScheduleEngine.formatHours(weekDelta)}ч"
+            weekDelta < -0.05 -> "−${ScheduleEngine.formatHours(abs(weekDelta))}ч"
+            else -> "норма"
+        }
+        "Неделя (цель ${ScheduleEngine.formatHours(stats.weeklyTargetHours)}ч • $sign)"
+    } else {
+        "Текущая неделя"
     }
 
     val boxes = listOf(
@@ -852,11 +1057,11 @@ private fun CalendarStatsGrid(
         ),
         QuadStat(
             value = "${ScheduleEngine.formatHours(stats.currentWeekHours)} ч",
-            label = "Текущая неделя",
+            label = weekSub,
         ),
         QuadStat(
             value = "${stats.workShifts} см.",
-            label = "Норма ${ScheduleEngine.formatHours(stats.normHours)} ч",
+            label = "${if (stats.isCustomNorm) "Цель" else "Норма"} ${ScheduleEngine.formatHours(stats.normHours)} ч",
         ),
         if (secondScheduleEnabled) {
             QuadStat(
@@ -962,6 +1167,7 @@ private data class QuadStat(
 @Composable
 private fun WeeksBreakdownSection(
     weeks: List<WeekRow>,
+    weeklyTargetHours: Double,
     highlightedWeekIndex: Int?,
     onWeekClick: (Int) -> Unit,
 ) {
@@ -975,7 +1181,7 @@ private fun WeeksBreakdownSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "ЧАСЫ ПО НЕДЕЛЯМ (ПН–ВС)",
+                text = "НЕДЕЛИ (ЦЕЛЬ ${ScheduleEngine.formatHours(weeklyTargetHours)} Ч)",
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.4.sp,
@@ -1049,19 +1255,45 @@ private fun WeeksBreakdownSection(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
                         Text(
                             text = "${week.workShifts} см.",
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             color = colors.muted,
                         )
                         Text(
                             text = "${ScheduleEngine.formatHours(week.totalHours)} ч",
-                            fontSize = 14.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (isSelected || week.isCurrentWeek) colors.primary else colors.text,
                         )
+                        if (week.targetHours > 0.0) {
+                            val wd = week.deltaHours
+                            val wdText = when {
+                                wd > 0.05 -> "+${ScheduleEngine.formatHours(wd)}"
+                                wd < -0.05 -> "−${ScheduleEngine.formatHours(abs(wd))}"
+                                else -> "✓"
+                            }
+                            val wdColor = when {
+                                wd > 0.05 -> colors.noteDot
+                                wd < -0.05 -> colors.muted
+                                else -> colors.sharedDot
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(wdColor.copy(alpha = 0.15f))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = wdText,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = wdColor,
+                                )
+                            }
+                        }
                     }
                 }
             }
