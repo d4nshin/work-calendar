@@ -89,22 +89,22 @@ fun Modifier.liquidGlassSurface(
         drawRoundRect(
             brush = Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.14f * h),
-                    0.18f to tint,
-                    0.82f to tint.copy(alpha = (tint.alpha * 1.15f).coerceAtMost(0.52f)),
-                    1.0f to Color.White.copy(alpha = 0.08f * h),
+                    0.0f to Color.White.copy(alpha = 0.10f * h),
+                    0.20f to tint,
+                    0.84f to tint.copy(alpha = (tint.alpha * 1.15f).coerceAtMost(0.56f)),
+                    1.0f to Color.White.copy(alpha = 0.05f * h),
                 ),
             ),
             cornerRadius = cr,
         )
 
-        // 2. Curved top-edge caustic refraction sheen (bent-light ribbon)
-        val causticHeight = (size.height * 0.24f).coerceIn(10.dp.toPx(), 26.dp.toPx())
+        // 2. Curved top-edge caustic refraction sheen (calm silver-frost ribbon)
+        val causticHeight = (size.height * 0.22f).coerceIn(10.dp.toPx(), 24.dp.toPx())
         drawRoundRect(
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.34f * h),
-                    Color.White.copy(alpha = 0.10f * h),
+                    Color.White.copy(alpha = 0.22f * h),
+                    Color.White.copy(alpha = 0.06f * h),
                     Color.Transparent,
                 ),
                 startY = 0f,
@@ -121,32 +121,32 @@ fun Modifier.liquidGlassSurface(
             ),
         )
 
-        // 3. Subtle upper-right specular lens flare
+        // 3. Subtle upper-right silver architectural specular sheen
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFFBAE6FD).copy(alpha = 0.16f * h),
+                    Color(0xFFE2E8F0).copy(alpha = 0.11f * h),
                     Color.Transparent,
                 ),
                 center = Offset(size.width * 0.88f, size.height * 0.12f),
-                radius = size.maxDimension * 0.38f,
+                radius = size.maxDimension * 0.36f,
             ),
-            radius = size.maxDimension * 0.38f,
+            radius = size.maxDimension * 0.36f,
             center = Offset(size.width * 0.88f, size.height * 0.12f),
         )
 
         drawContent()
 
         // 4. Inner refracted glass thickness rim
-        val innerInset = 1.6.dp.toPx()
+        val innerInset = 1.5.dp.toPx()
         val innerRadius = (radiusPx - innerInset).coerceAtLeast(0f)
         drawRoundRect(
             brush = Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.36f * h),
-                    0.35f to Color.White.copy(alpha = 0.04f * h),
+                    0.0f to Color.White.copy(alpha = 0.24f * h),
+                    0.35f to Color.White.copy(alpha = 0.03f * h),
                     0.75f to Color.Transparent,
-                    1.0f to Color.White.copy(alpha = 0.18f * h),
+                    1.0f to Color.White.copy(alpha = 0.12f * h),
                 ),
             ),
             topLeft = Offset(innerInset, innerInset),
@@ -155,20 +155,20 @@ fun Modifier.liquidGlassSurface(
                 height = (size.height - innerInset * 2f).coerceAtLeast(0f),
             ),
             cornerRadius = CornerRadius(innerRadius, innerRadius),
-            style = Stroke(width = 0.8.dp.toPx()),
+            style = Stroke(width = 0.75.dp.toPx()),
         )
 
-        // 5. Crisp asymmetric outer specular glass bevel border
-        val strokePx = 1.15.dp.toPx()
+        // 5. Delicate architectural outer specular bevel border
+        val strokePx = 1.dp.toPx()
         val halfStroke = strokePx / 2f
         drawRoundRect(
             brush = Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.78f * h),
-                    0.26f to Color(0xFFE0F2FE).copy(alpha = 0.42f * h),
-                    0.52f to Color.White.copy(alpha = 0.14f * h),
-                    0.82f to Color.White.copy(alpha = 0.36f * h),
-                    1.0f to Color.White.copy(alpha = 0.62f * h),
+                    0.0f to Color.White.copy(alpha = 0.56f * h),
+                    0.28f to Color(0xFFE5E7EB).copy(alpha = 0.28f * h),
+                    0.54f to Color.White.copy(alpha = 0.10f * h),
+                    0.82f to Color.White.copy(alpha = 0.24f * h),
+                    1.0f to Color.White.copy(alpha = 0.44f * h),
                 ),
                 start = Offset(0f, 0f),
                 end = Offset(size.width, size.height),
@@ -232,9 +232,9 @@ fun AppCard(
                     )
                 )
                 .liquidGlassSurface(
-                    cornerRadius = 26.dp,
-                    tint = Color(0x30161E2B),
-                    highlightStrength = 0.95f,
+                    cornerRadius = 22.dp,
+                    tint = Color(0x3416181F),
+                    highlightStrength = 0.80f,
                 ),
         ) {
             Column(
@@ -254,9 +254,9 @@ fun AppCard(
                         stiffness = Spring.StiffnessMediumLow,
                     )
                 ),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
             color = colors.card,
-            shadowElevation = if (colors.isDark) 4.dp else 2.dp,
+            shadowElevation = if (colors.isAmoled) 0.dp else if (colors.isDark) 2.dp else 1.5.dp,
             border = BorderStroke(1.dp, colors.border),
         ) {
             Column(
@@ -278,46 +278,46 @@ fun ActionPillButton(
     testTagName: String? = null,
 ) {
     val colors = LocalScheduleColors.current
-    val corner = if (colors.isLiquidGlass) 22.dp else 11.dp
+    val corner = if (colors.isLiquidGlass) 16.dp else 13.dp
     val bgColor by animateColorAsState(
         targetValue = when {
-            isPrimary && colors.isLiquidGlass -> colors.primary.copy(alpha = 0.85f)
+            isPrimary && colors.isLiquidGlass -> colors.primary.copy(alpha = 0.86f)
             isPrimary -> colors.primary
-            colors.isLiquidGlass -> Color(0x281A2434)
-            else -> colors.card
+            colors.isLiquidGlass -> Color(0x28181C24)
+            else -> colors.cardSub
         },
         animationSpec = tween(180),
         label = "pill_bg",
     )
     val contentColor = when {
-        isPrimary -> Color.White
+        isPrimary -> colors.onPrimary
         isDanger -> colors.danger
         else -> colors.text
     }
     val borderColor = when {
-        isPrimary -> if (colors.isLiquidGlass) Color.White.copy(alpha = 0.55f) else colors.primary
+        isPrimary -> if (colors.isLiquidGlass) Color.White.copy(alpha = 0.42f) else colors.primary
         isDanger -> colors.danger.copy(alpha = 0.48f)
         else -> colors.border
     }
 
     val surfaceMod = if (colors.isLiquidGlass && !isPrimary) {
         modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = 42.dp)
             .liquidGlassSurface(
                 cornerRadius = corner,
-                tint = if (isDanger) Color(0x2E3F131E) else Color(0x2B192232),
-                highlightStrength = 0.82f,
+                tint = if (isDanger) Color(0x2E3F131E) else Color(0x2E181B22),
+                highlightStrength = 0.72f,
             )
             .springScaleClickable(pressedScale = 0.95f, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 13.dp, vertical = 8.dp)
     } else {
         modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = 42.dp)
             .clip(RoundedCornerShape(corner))
             .background(bgColor)
             .border(1.dp, borderColor, RoundedCornerShape(corner))
             .springScaleClickable(pressedScale = 0.95f, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 13.dp, vertical = 8.dp)
     }
 
     Row(
@@ -360,16 +360,16 @@ fun SegmentedModeBar(
     if (options.isEmpty()) return
 
     val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
-    val outerCorner = if (colors.isLiquidGlass) 22.dp else 11.dp
-    val innerCorner = if (colors.isLiquidGlass) 19.dp else 8.dp
+    val outerCorner = if (colors.isLiquidGlass) 16.dp else 13.dp
+    val innerCorner = if (colors.isLiquidGlass) 13.dp else 10.dp
 
     val containerMod = if (colors.isLiquidGlass) {
         modifier
             .fillMaxWidth()
             .liquidGlassSurface(
                 cornerRadius = outerCorner,
-                tint = Color(0x30121924),
-                highlightStrength = 0.78f,
+                tint = Color(0x3214171E),
+                highlightStrength = 0.70f,
             )
             .padding(3.dp)
     } else {
@@ -403,8 +403,8 @@ fun SegmentedModeBar(
                     if (colors.isLiquidGlass) {
                         Brush.verticalGradient(
                             colors = listOf(
-                                colors.primary.copy(alpha = 0.92f),
-                                colors.primary.copy(alpha = 0.72f),
+                                colors.primary.copy(alpha = 0.90f),
+                                colors.primary.copy(alpha = 0.76f),
                             )
                         )
                     } else {
@@ -414,8 +414,8 @@ fun SegmentedModeBar(
                 .then(
                     if (colors.isLiquidGlass) {
                         Modifier.border(
-                            width = 0.9.dp,
-                            color = Color.White.copy(alpha = 0.55f),
+                            width = 0.85.dp,
+                            color = Color.White.copy(alpha = 0.42f),
                             shape = RoundedCornerShape(innerCorner),
                         )
                     } else Modifier
@@ -426,7 +426,7 @@ fun SegmentedModeBar(
             options.forEachIndexed { index, label ->
                 val selected = index == safeIndex
                 val textColor by animateColorAsState(
-                    targetValue = if (selected) Color.White else colors.muted,
+                    targetValue = if (selected) colors.onPrimary else colors.muted,
                     animationSpec = tween(180),
                     label = "segment_text_$index",
                 )

@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -16,49 +17,50 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.example.model.AccentPalette
 import com.example.model.ThemeMode
 
 val LocalScheduleColors = staticCompositionLocalOf { LightScheduleColors }
 
-private val AppLightColorScheme = lightColorScheme(
-    primary = LightScheduleColors.primary,
-    onPrimary = Color.White,
-    primaryContainer = LightScheduleColors.day.bg,
-    onPrimaryContainer = LightScheduleColors.day.text,
-    secondary = LightScheduleColors.sharedDot,
+private fun buildLightColorScheme(sc: ScheduleColors): ColorScheme = lightColorScheme(
+    primary = sc.primary,
+    onPrimary = sc.onPrimary,
+    primaryContainer = sc.day.bg,
+    onPrimaryContainer = sc.day.text,
+    secondary = sc.sharedDot,
     onSecondary = Color.White,
-    tertiary = LightScheduleColors.noteDot,
+    tertiary = sc.noteDot,
     onTertiary = Color.White,
-    background = LightScheduleColors.bg,
-    onBackground = LightScheduleColors.text,
-    surface = LightScheduleColors.card,
-    onSurface = LightScheduleColors.text,
-    surfaceVariant = LightScheduleColors.cardSub,
-    onSurfaceVariant = LightScheduleColors.muted,
-    outline = LightScheduleColors.border,
-    outlineVariant = LightScheduleColors.border,
-    error = LightScheduleColors.danger,
+    background = sc.bg,
+    onBackground = sc.text,
+    surface = sc.card,
+    onSurface = sc.text,
+    surfaceVariant = sc.cardSub,
+    onSurfaceVariant = sc.muted,
+    outline = sc.border,
+    outlineVariant = sc.border,
+    error = sc.danger,
     onError = Color.White,
 )
 
-private val AppDarkColorScheme = darkColorScheme(
-    primary = DarkScheduleColors.primary,
-    onPrimary = Color.White,
-    primaryContainer = DarkScheduleColors.day.bg,
-    onPrimaryContainer = DarkScheduleColors.day.text,
-    secondary = DarkScheduleColors.sharedDot,
+private fun buildDarkColorScheme(sc: ScheduleColors): ColorScheme = darkColorScheme(
+    primary = sc.primary,
+    onPrimary = sc.onPrimary,
+    primaryContainer = sc.day.bg,
+    onPrimaryContainer = sc.day.text,
+    secondary = sc.sharedDot,
     onSecondary = Color.Black,
-    tertiary = DarkScheduleColors.noteDot,
+    tertiary = sc.noteDot,
     onTertiary = Color.Black,
-    background = DarkScheduleColors.bg,
-    onBackground = DarkScheduleColors.text,
-    surface = DarkScheduleColors.card,
-    onSurface = DarkScheduleColors.text,
-    surfaceVariant = DarkScheduleColors.cardSub,
-    onSurfaceVariant = DarkScheduleColors.muted,
-    outline = DarkScheduleColors.border,
-    outlineVariant = DarkScheduleColors.border,
-    error = DarkScheduleColors.danger,
+    background = sc.bg,
+    onBackground = sc.text,
+    surface = if (sc.isLiquidGlass) Color(0xFF171A21) else sc.card,
+    onSurface = sc.text,
+    surfaceVariant = if (sc.isLiquidGlass) Color(0xFF1F232C) else sc.cardSub,
+    onSurfaceVariant = sc.muted,
+    outline = sc.border,
+    outlineVariant = sc.border,
+    error = sc.danger,
     onError = Color.Black,
 )
 
@@ -100,42 +102,34 @@ private val FallbackMaterialYouDark = darkColorScheme(
     surfaceContainerHigh = Color(0xFF262E3A),
 )
 
-private val LiquidGlassColorScheme = darkColorScheme(
-    primary = LiquidGlassScheduleColors.primary,
-    onPrimary = Color(0xFF081426),
-    primaryContainer = Color(0xFF1E3A6D),
-    onPrimaryContainer = Color(0xFFDBEAFE),
-    secondary = LiquidGlassScheduleColors.sharedDot,
-    onSecondary = Color(0xFF042F2E),
-    tertiary = LiquidGlassScheduleColors.noteDot,
-    onTertiary = Color(0xFF2E1A04),
-    background = LiquidGlassScheduleColors.bg,
-    onBackground = LiquidGlassScheduleColors.text,
-    surface = Color(0xFF152038),
-    onSurface = LiquidGlassScheduleColors.text,
-    surfaceVariant = Color(0xFF1C2B4A),
-    onSurfaceVariant = LiquidGlassScheduleColors.muted,
-    outline = LiquidGlassScheduleColors.border,
-    outlineVariant = LiquidGlassScheduleColors.border,
-    error = LiquidGlassScheduleColors.danger,
-    onError = Color(0xFF2A0710),
-)
-
 @Composable
 fun WorkScheduleTheme(
     themeMode: ThemeMode,
+    accentPalette: AccentPalette = AccentPalette.GRAPHITE,
     systemDark: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
 
     val (colorScheme, scheduleColors) = when (themeMode) {
-        ThemeMode.LIGHT -> AppLightColorScheme to LightScheduleColors
-        ThemeMode.DARK -> AppDarkColorScheme to DarkScheduleColors
+        ThemeMode.LIGHT -> {
+            val sc = LightScheduleColors.withAccent(accentPalette)
+            buildLightColorScheme(sc) to sc
+        }
+        ThemeMode.DARK -> {
+            val sc = DarkScheduleColors.withAccent(accentPalette)
+            buildDarkColorScheme(sc) to sc
+        }
+        ThemeMode.AMOLED -> {
+            val sc = AmoledScheduleColors.withAccent(accentPalette)
+            buildDarkColorScheme(sc) to sc
+        }
         ThemeMode.AUTO -> if (systemDark) {
-            AppDarkColorScheme to DarkScheduleColors
+            val sc = DarkScheduleColors.withAccent(accentPalette)
+            buildDarkColorScheme(sc) to sc
         } else {
-            AppLightColorScheme to LightScheduleColors
+            val sc = LightScheduleColors.withAccent(accentPalette)
+            buildLightColorScheme(sc) to sc
         }
         ThemeMode.MATERIAL_YOU -> {
             val dynamicScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -145,7 +139,10 @@ fun WorkScheduleTheme(
             }
             dynamicScheme to materialYouScheduleColors(dynamicScheme, systemDark)
         }
-        ThemeMode.LIQUID_GLASS -> LiquidGlassColorScheme to LiquidGlassScheduleColors
+        ThemeMode.LIQUID_GLASS -> {
+            val sc = LiquidGlassScheduleColors.withAccent(accentPalette)
+            buildDarkColorScheme(sc) to sc
+        }
     }
 
     val colorSpec = tween<Color>(durationMillis = 320, easing = FastOutSlowInEasing)
@@ -156,6 +153,7 @@ fun WorkScheduleTheme(
     val animMuted by animateColorAsState(scheduleColors.muted, colorSpec, label = "theme_muted")
     val animBorder by animateColorAsState(scheduleColors.border, colorSpec, label = "theme_border")
     val animPrimary by animateColorAsState(scheduleColors.primary, colorSpec, label = "theme_primary")
+    val animOnPrimary by animateColorAsState(scheduleColors.onPrimary, colorSpec, label = "theme_on_primary")
     val animPrimarySoft by animateColorAsState(scheduleColors.primarySoft, colorSpec, label = "theme_primary_soft")
     val animDanger by animateColorAsState(scheduleColors.danger, colorSpec, label = "theme_danger")
 
@@ -167,6 +165,7 @@ fun WorkScheduleTheme(
         muted = animMuted,
         border = animBorder,
         primary = animPrimary,
+        onPrimary = animOnPrimary,
         primarySoft = animPrimarySoft,
         danger = animDanger,
     )

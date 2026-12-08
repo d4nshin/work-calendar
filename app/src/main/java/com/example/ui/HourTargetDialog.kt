@@ -266,7 +266,7 @@ fun HourTargetDialog(
                             text = "${ScheduleEngine.formatHours(preset)}ч",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (active) Color.White else textColor,
+                            color = if (active) colors.onPrimary else textColor,
                         )
                     }
                 }
@@ -373,7 +373,7 @@ fun HourTargetDialog(
                             text = "${ScheduleEngine.formatHours(preset)}ч",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (active) Color.White else textColor,
+                            color = if (active) colors.onPrimary else textColor,
                         )
                     }
                 }
@@ -427,7 +427,7 @@ fun HourTargetDialog(
                         text = "Сохранить цели",
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = colors.onPrimary,
                     )
                 }
             }

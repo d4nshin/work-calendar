@@ -6,14 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.os.Build
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
 import com.example.data.ScheduleStorage
 import com.example.model.ScheduleEngine
-import com.example.model.ShiftType
 import com.example.model.SimpleDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,9 +30,16 @@ class WorkScheduleWidgetProvider : AppWidgetProvider() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val state = ScheduleStorage(appContext).stateFlow.first()
+                val style = WidgetThemeStyle.resolve(appContext, state)
                 val today = SimpleDate.today()
                 val todayDay = ScheduleEngine.resolveDay(today, state, today.month, today)
 
+                val chipBoxIds = intArrayOf(
+                    R.id.widget_d1_box,
+                    R.id.widget_d2_box,
+                    R.id.widget_d3_box,
+                    R.id.widget_d4_box,
+                )
                 val dateViewIds = intArrayOf(
                     R.id.widget_d1_date,
                     R.id.widget_d2_date,
@@ -61,16 +66,22 @@ class WorkScheduleWidgetProvider : AppWidgetProvider() {
                 appWidgetIds.forEach { widgetId ->
                     val views = RemoteViews(appContext.packageName, R.layout.widget_work_schedule)
                     views.setOnClickPendingIntent(R.id.widget_root, clickPending)
+                    views.setInt(R.id.widget_root, "setBackgroundResource", style.bgDrawableRes)
 
                     views.setTextViewText(
                         R.id.widget_today_title,
                         "Сегодня: ${todayDay.type.labelRu}",
                     )
+                    views.setTextColor(R.id.widget_today_title, style.titleColor)
+
                     views.setTextViewText(
                         R.id.widget_today_hours,
                         if (todayDay.hours > 0.0) "${ScheduleEngine.formatHours(todayDay.hours)} ч" else "Отдых",
                     )
-                    views.setTextColor(R.id.widget_today_hours, shiftAccentColor(todayDay.type))
+                    views.setTextColor(
+                        R.id.widget_today_hours,
+                        if (todayDay.hours > 0.0) style.accentColor else style.mutedColor,
+                    )
 
                     val subText = buildString {
                         todayDay.timeRange?.let { append(it) }
@@ -83,14 +94,17 @@ class WorkScheduleWidgetProvider : AppWidgetProvider() {
                         }
                     }
                     views.setTextViewText(R.id.widget_today_sub, subText)
+                    views.setTextColor(R.id.widget_today_sub, style.mutedColor)
 
                     for (i in 0..3) {
                         val d = today.plusDays((i + 1).toLong())
                         val resolved = ScheduleEngine.resolveDay(d, state, d.month, today)
                         val wd = SimpleDate.WEEKDAYS_SHORT[d.dayOfWeek - 1]
+                        views.setInt(chipBoxIds[i], "setBackgroundResource", style.chipDrawableRes)
                         views.setTextViewText(dateViewIds[i], "$wd ${d.day}")
+                        views.setTextColor(dateViewIds[i], style.mutedColor)
                         views.setTextViewText(shiftViewIds[i], resolved.type.shortRu)
-                        views.setTextColor(shiftViewIds[i], shiftAccentColor(resolved.type))
+                        views.setTextColor(shiftViewIds[i], style.shiftColor(resolved.type))
                     }
 
                     appWidgetManager.updateAppWidget(widgetId, views)
@@ -121,18 +135,6 @@ class WorkScheduleWidgetProvider : AppWidgetProvider() {
             if (!appWidgetManager.isRequestPinAppWidgetSupported) return false
             val provider = ComponentName(context, WorkScheduleWidgetProvider::class.java)
             return appWidgetManager.requestPinAppWidget(provider, null, null)
-        }
-
-        private fun shiftAccentColor(type: ShiftType): Int = when (type) {
-            ShiftType.DAY -> Color.parseColor("#93C5FD")
-            ShiftType.NIGHT -> Color.parseColor("#C4B5FD")
-            ShiftType.FULL -> Color.parseColor("#67E8F9")
-            ShiftType.EXTRA -> Color.parseColor("#FCD34D")
-            ShiftType.SLEEP -> Color.parseColor("#CBD5E1")
-            ShiftType.OFF -> Color.parseColor("#94A3B8")
-            ShiftType.VACATION -> Color.parseColor("#86EFAC")
-            ShiftType.SICK -> Color.parseColor("#FCA5A5")
-            ShiftType.HOLIDAY -> Color.parseColor("#FF4D6D")
         }
     }
 }

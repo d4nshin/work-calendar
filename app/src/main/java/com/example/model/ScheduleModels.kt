@@ -8,13 +8,15 @@ enum class ThemeMode(val key: String, val labelRu: String) {
     AUTO("auto", "Авто"),
     LIGHT("light", "Светлая"),
     DARK("dark", "Тёмная"),
+    AMOLED("amoled", "AMOLED"),
     MATERIAL_YOU("material_you", "Material You"),
     LIQUID_GLASS("liquid_glass", "Liquid Glass");
 
     fun next(): ThemeMode = when (this) {
         AUTO -> LIGHT
         LIGHT -> DARK
-        DARK -> MATERIAL_YOU
+        DARK -> AMOLED
+        AMOLED -> MATERIAL_YOU
         MATERIAL_YOU -> LIQUID_GLASS
         LIQUID_GLASS -> AUTO
     }
@@ -22,6 +24,20 @@ enum class ThemeMode(val key: String, val labelRu: String) {
     companion object {
         fun fromKey(key: String?): ThemeMode =
             entries.firstOrNull { it.key == key } ?: AUTO
+    }
+}
+
+enum class AccentPalette(val key: String, val labelRu: String) {
+    GRAPHITE("graphite", "Графит"),
+    EMERALD("emerald", "Изумруд"),
+    AMBER("amber", "Янтарь"),
+    INDIGO("indigo", "Индиго"),
+    TEAL("teal", "Бирюза"),
+    CORAL("coral", "Терракота");
+
+    companion object {
+        fun fromKey(key: String?): AccentPalette =
+            entries.firstOrNull { it.key == key } ?: GRAPHITE
     }
 }
 
@@ -191,6 +207,7 @@ data class ReminderConfig(
 @Immutable
 data class PersistedAppState(
     val themeMode: ThemeMode = ThemeMode.AUTO,
+    val accentPalette: AccentPalette = AccentPalette.GRAPHITE,
     val schedule: ScheduleConfig = ScheduleConfig(),
     val defaultHours: DefaultHours = DefaultHours(),
     val shiftTimes: ShiftTimes = ShiftTimes(),

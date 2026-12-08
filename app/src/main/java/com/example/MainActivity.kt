@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
             val useDarkBars = when (uiState.persisted.themeMode) {
                 ThemeMode.AUTO, ThemeMode.MATERIAL_YOU -> systemDark
                 ThemeMode.LIGHT -> false
-                ThemeMode.DARK, ThemeMode.LIQUID_GLASS -> true
+                ThemeMode.DARK, ThemeMode.AMOLED, ThemeMode.LIQUID_GLASS -> true
             }
 
             LaunchedEffect(useDarkBars) {
@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
 
             WorkScheduleTheme(
                 themeMode = uiState.persisted.themeMode,
+                accentPalette = uiState.persisted.accentPalette,
                 systemDark = systemDark,
             ) {
                 WorkScheduleApp(

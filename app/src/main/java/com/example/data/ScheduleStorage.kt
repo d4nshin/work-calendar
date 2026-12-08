@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.AccentPalette
 import com.example.model.DayOverride
 import com.example.model.DefaultHours
 import com.example.model.PayMode
@@ -51,8 +52,9 @@ class ScheduleStorage(private val context: Context) {
     companion object {
         fun encodeState(state: PersistedAppState, pretty: Boolean = false): String {
             val root = JSONObject()
-            root.put("version", 2)
+            root.put("version", 3)
             root.put("themeMode", state.themeMode.key)
+            root.put("accentPalette", state.accentPalette.key)
             root.put("showHolidays", state.showHolidays)
             root.put("schedule", encodeSchedule(state.schedule))
             root.put(
@@ -147,6 +149,7 @@ class ScheduleStorage(private val context: Context) {
                 val defaults = PersistedAppState()
 
                 val themeMode = ThemeMode.fromKey(root.optString("themeMode", defaults.themeMode.key))
+                val accentPalette = AccentPalette.fromKey(root.optString("accentPalette", defaults.accentPalette.key))
                 val showHolidays = root.optBoolean("showHolidays", true)
                 val schedule = root.optJSONObject("schedule")?.let(::decodeSchedule) ?: defaults.schedule
 
@@ -255,6 +258,7 @@ class ScheduleStorage(private val context: Context) {
 
                 PersistedAppState(
                     themeMode = themeMode,
+                    accentPalette = accentPalette,
                     schedule = schedule,
                     defaultHours = defaultHours,
                     shiftTimes = shiftTimes,

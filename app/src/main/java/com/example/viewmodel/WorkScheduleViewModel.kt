@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ScheduleExporter
 import com.example.data.ScheduleStorage
+import com.example.model.AccentPalette
 import com.example.model.CyclicPreset
 import com.example.model.DayOverride
 import com.example.model.MonthStats
@@ -78,6 +79,8 @@ data class WorkScheduleUiState(
     val yearSummaries: List<YearMonthSummary> = emptyList(),
     val isSummaryExpanded: Boolean = false,
     val isNormDialogOpen: Boolean = false,
+    val isAppearanceSheetOpen: Boolean = false,
+    val isShareSheetOpen: Boolean = false,
 )
 
 private data class NavState(
@@ -90,6 +93,8 @@ private data class NavState(
     val selectedDates: Set<SimpleDate> = emptySet(),
     val isSummaryExpanded: Boolean = false,
     val isNormDialogOpen: Boolean = false,
+    val isAppearanceSheetOpen: Boolean = false,
+    val isShareSheetOpen: Boolean = false,
 )
 
 class WorkScheduleViewModel(application: Application) : AndroidViewModel(application) {
@@ -154,6 +159,8 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
             yearSummaries = cachedYearSummaries,
             isSummaryExpanded = nav.isSummaryExpanded,
             isNormDialogOpen = nav.isNormDialogOpen,
+            isAppearanceSheetOpen = nav.isAppearanceSheetOpen,
+            isShareSheetOpen = nav.isShareSheetOpen,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -295,7 +302,23 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    // --- Theme & Holidays ---
+    // --- Theme, Accent & Modals ---
+
+    fun openAppearanceSheet() {
+        navState.update { it.copy(isAppearanceSheetOpen = true) }
+    }
+
+    fun closeAppearanceSheet() {
+        navState.update { it.copy(isAppearanceSheetOpen = false) }
+    }
+
+    fun openShareSheet() {
+        navState.update { it.copy(isShareSheetOpen = true) }
+    }
+
+    fun closeShareSheet() {
+        navState.update { it.copy(isShareSheetOpen = false) }
+    }
 
     fun cycleTheme() {
         updatePersisted { it.copy(themeMode = it.themeMode.next()) }
@@ -303,6 +326,10 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
 
     fun setTheme(mode: ThemeMode) {
         updatePersisted { it.copy(themeMode = mode) }
+    }
+
+    fun setAccentPalette(accent: AccentPalette) {
+        updatePersisted { it.copy(accentPalette = accent) }
     }
 
     fun setShowHolidays(enabled: Boolean) {
@@ -695,8 +722,12 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
 
     fun resetAllData() {
         val preservedTheme = persistedState.value.themeMode
+        val preservedAccent = persistedState.value.accentPalette
         updatePersisted(syncReminders = true) {
-            PersistedAppState(themeMode = preservedTheme)
+            PersistedAppState(
+                themeMode = preservedTheme,
+                accentPalette = preservedAccent,
+            )
         }
         goToToday()
     }

@@ -1,6 +1,11 @@
 package com.example
 
+import com.example.data.CalendarImageConfig
+import com.example.data.CalendarImagePreset
+import com.example.data.DayDisplayMode
 import com.example.data.ScheduleExporter
+import com.example.data.WeeklySummaryColumn
+import com.example.model.AccentPalette
 import com.example.model.DayOverride
 import com.example.model.DefaultHours
 import com.example.model.PayMode
@@ -13,6 +18,7 @@ import com.example.model.ScheduleMode
 import com.example.model.SecondScheduleConfig
 import com.example.model.ShiftType
 import com.example.model.SimpleDate
+import com.example.model.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -137,5 +143,24 @@ class ExampleUnitTest {
         assertTrue(yearSummaries[11].isCustomNorm)
         assertEquals(150.0, yearSummaries[11].normHours, 0.001)
         assertTrue(!yearSummaries[10].isCustomNorm)
+    }
+
+    @Test
+    fun amoledAccentAndImagePresets_workCorrectly() {
+        assertEquals(ThemeMode.AMOLED, ThemeMode.fromKey("amoled"))
+        assertEquals(AccentPalette.GRAPHITE, AccentPalette.fromKey(null))
+        assertEquals(AccentPalette.EMERALD, AccentPalette.fromKey("emerald"))
+        assertEquals(6, AccentPalette.entries.size)
+
+        val base = CalendarImageConfig(showPeriodHours = false)
+        val offOnly = base.applyPreset(CalendarImagePreset.OFF_ONLY)
+        assertEquals(DayDisplayMode.OFF_ONLY, offOnly.dayMode)
+        assertEquals(false, offOnly.showPeriodHours)
+        assertEquals(false, offOnly.showCellHours)
+
+        val weekly = offOnly.copy(showPeriodHours = true).applyPreset(CalendarImagePreset.WEEKLY)
+        assertEquals(DayDisplayMode.ALL_SHIFTS, weekly.dayMode)
+        assertEquals(WeeklySummaryColumn.BOTH, weekly.weeklyColumn)
+        assertEquals(true, weekly.showPeriodHours)
     }
 }

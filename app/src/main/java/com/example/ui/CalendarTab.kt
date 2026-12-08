@@ -1247,7 +1247,7 @@ private fun WeeksBreakdownSection(
                                     text = "Текущая",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = colors.onPrimary,
                                 )
                             }
                         }

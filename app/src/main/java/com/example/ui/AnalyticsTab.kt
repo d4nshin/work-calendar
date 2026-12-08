@@ -921,7 +921,7 @@ internal fun ToggleSettingRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
+                checkedThumbColor = colors.onPrimary,
                 checkedTrackColor = colors.primary,
             ),
         )

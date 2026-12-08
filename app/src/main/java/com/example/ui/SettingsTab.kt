@@ -29,7 +29,9 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
@@ -68,6 +70,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.AccentPalette
 import com.example.model.DefaultHours
 import com.example.model.ReminderConfig
 import com.example.model.ScheduleEngine
@@ -82,6 +85,7 @@ import com.example.system.CompactScheduleWidgetProvider
 import com.example.system.ShiftReminderScheduler
 import com.example.system.WorkScheduleWidgetProvider
 import com.example.ui.theme.LocalScheduleColors
+import com.example.ui.theme.accentSpecFor
 import com.example.viewmodel.WorkScheduleUiState
 import com.example.viewmodel.WorkScheduleViewModel
 
@@ -332,18 +336,19 @@ fun SettingsTab(
                         ThemeMode.AUTO -> Icons.Rounded.BrightnessAuto
                         ThemeMode.LIGHT -> Icons.Rounded.LightMode
                         ThemeMode.DARK -> Icons.Rounded.DarkMode
+                        ThemeMode.AMOLED -> Icons.Rounded.Contrast
                         ThemeMode.MATERIAL_YOU -> Icons.Rounded.Palette
                         ThemeMode.LIQUID_GLASS -> Icons.Rounded.AutoAwesome
                     }
                     Row(
                         modifier = Modifier
                             .heightIn(min = 42.dp)
-                            .clip(RoundedCornerShape(11.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(if (selected) colors.primary else colors.cardSub)
                             .border(
                                 width = if (selected) 1.5.dp else 1.dp,
                                 color = if (selected) colors.primary else colors.border,
-                                shape = RoundedCornerShape(11.dp),
+                                shape = RoundedCornerShape(12.dp),
                             )
                             .clickable { viewModel.setTheme(mode) }
                             .testTag("theme_option_${mode.key}")
@@ -354,14 +359,80 @@ fun SettingsTab(
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = if (selected) Color.White else colors.primary,
+                            tint = if (selected) colors.onPrimary else colors.primary,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = mode.labelRu,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (selected) Color.White else colors.text,
+                            color = if (selected) colors.onPrimary else colors.text,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = if (uiState.persisted.themeMode == ThemeMode.MATERIAL_YOU) {
+                    "АКЦЕНТ (БЕРЁТСЯ ИЗ ОБОЕВ ANDROID)"
+                } else {
+                    "АКЦЕНТНЫЙ ЦВЕТ"
+                },
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.muted,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AccentPalette.entries.forEach { accent ->
+                    val selected = uiState.persisted.accentPalette == accent
+                    val spec = accentSpecFor(accent)
+                    val dotColor = if (colors.isDark) spec.darkPrimary else spec.lightPrimary
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) colors.primarySoft else colors.cardSub)
+                            .border(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) colors.primary else colors.border,
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                            .clickable { viewModel.setAccentPalette(accent) }
+                            .testTag("settings_accent_${accent.key}")
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                                .border(1.dp, colors.border, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = if (colors.isDark) spec.darkOnPrimary else spec.lightOnPrimary,
+                                    modifier = Modifier.size(11.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            text = accent.labelRu,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = colors.text,
                         )
                     }
                 }
@@ -505,7 +576,7 @@ private fun CyclicSettingsBody(
                     text = preset.title,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (active) Color.White else colors.text,
+                    color = if (active) colors.onPrimary else colors.text,
                 )
             }
         }
@@ -829,7 +900,7 @@ private fun SecondScheduleSettingsCard(
                                 .clickable { viewModel.updateSecondSchedule { it.copy(mode = ScheduleMode.CYCLIC, cycle = preset.cycle) } }
                                 .padding(horizontal = 9.dp, vertical = 6.dp),
                         ) {
-                            Text(preset.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (active) Color.White else colors.text)
+                            Text(preset.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (active) colors.onPrimary else colors.text)
                         }
                     }
                 }
@@ -953,7 +1024,7 @@ private fun RemindersSettingsCard(
                         text = "%02d:00".format(h),
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (active) Color.White else colors.text,
+                        color = if (active) colors.onPrimary else colors.text,
                     )
                 }
             }
