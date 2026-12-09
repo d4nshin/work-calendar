@@ -57,9 +57,9 @@ class CompactScheduleWidgetProvider : AppWidgetProvider() {
                 val subLabel = todayDay.timeRange
                     ?: todayDay.note.takeIf { it.isNotBlank() }
                     ?: todayDay.holidayName
-                    ?: if (todayDay.type.isWorking) "Рабочая смена" else "Свободный день"
+                    ?: if (todayDay.isEffectiveWorking) "Рабочая смена" else "Свободный день"
 
-                val nextHint = if (todayDay.type.isWorking) {
+                val nextHint = if (todayDay.isEffectiveWorking) {
                     when (val offIn = summary.nextOffDaysAhead) {
                         null -> ""
                         1 -> "Завтра выходной"
@@ -87,17 +87,17 @@ class CompactScheduleWidgetProvider : AppWidgetProvider() {
                         if (todayDay.hours > 0.0) style.accentColor else style.mutedColor,
                     )
 
-                    views.setTextViewText(R.id.widget_compact_shift, todayDay.type.labelRu)
-                    views.setTextColor(R.id.widget_compact_shift, style.shiftColor(todayDay.type))
+                    views.setTextViewText(R.id.widget_compact_shift, todayDay.displayLabel)
+                    views.setTextColor(R.id.widget_compact_shift, style.shiftColor(todayDay))
 
                     views.setTextViewText(R.id.widget_compact_sub, subLabel)
                     views.setTextColor(R.id.widget_compact_sub, style.titleColor)
 
                     views.setTextViewText(
                         R.id.widget_compact_tomorrow,
-                        "Завтра: ${tomorrowDay.type.shortRu}",
+                        "Завтра: ${tomorrowDay.displayShortLabel}",
                     )
-                    views.setTextColor(R.id.widget_compact_tomorrow, style.shiftColor(tomorrowDay.type))
+                    views.setTextColor(R.id.widget_compact_tomorrow, style.shiftColor(tomorrowDay))
 
                     views.setTextViewText(R.id.widget_compact_hint, nextHint)
                     views.setTextColor(R.id.widget_compact_hint, style.mutedColor)

@@ -248,8 +248,16 @@ fun AppearanceBottomSheet(
                         rowAccents.forEach { accent ->
                             val selected = accent == currentAccent
                             val spec = accentSpecFor(accent)
-                            val dotColor = if (colors.isDark) spec.darkPrimary else spec.lightPrimary
-                            val checkTint = if (colors.isDark) spec.darkOnPrimary else spec.lightOnPrimary
+                            val dotColor = when {
+                                colors.isLiquidGlass -> spec.glassPrimary
+                                colors.isDark -> spec.darkPrimary
+                                else -> spec.lightPrimary
+                            }
+                            val checkTint = when {
+                                colors.isLiquidGlass -> spec.glassOnPrimary
+                                colors.isDark -> spec.darkOnPrimary
+                                else -> spec.lightOnPrimary
+                            }
 
                             Row(
                                 modifier = Modifier

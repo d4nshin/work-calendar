@@ -150,7 +150,10 @@ class ExampleUnitTest {
         assertEquals(ThemeMode.AMOLED, ThemeMode.fromKey("amoled"))
         assertEquals(AccentPalette.GRAPHITE, AccentPalette.fromKey(null))
         assertEquals(AccentPalette.EMERALD, AccentPalette.fromKey("emerald"))
+        assertEquals(AccentPalette.AMETHYST, AccentPalette.fromKey("amethyst"))
+        assertEquals(AccentPalette.AMETHYST, AccentPalette.fromKey("teal"))
         assertEquals(6, AccentPalette.entries.size)
+        assertEquals(8, com.example.model.CustomDayColor.entries.size)
 
         val base = CalendarImageConfig(showPeriodHours = false)
         val offOnly = base.applyPreset(CalendarImagePreset.OFF_ONLY)
@@ -162,5 +165,42 @@ class ExampleUnitTest {
         assertEquals(DayDisplayMode.ALL_SHIFTS, weekly.dayMode)
         assertEquals(WeeklySummaryColumn.BOTH, weekly.weeklyColumn)
         assertEquals(true, weekly.showPeriodHours)
+    }
+
+    @Test
+    fun customDayType_resolvesLabelsHoursAndWorkingStatus() {
+        val anchor = SimpleDate(2026, 12, 1)
+        val state = PersistedAppState(
+            schedule = ScheduleConfig(mode = ScheduleMode.WEEKLY, startDate = anchor),
+            defaultHours = DefaultHours(day = 8.0),
+            overrides = mapOf(
+                "2026-12-02" to DayOverride(
+                    type = ShiftType.CUSTOM,
+                    hours = 6.0,
+                    customLabel = "Обучение",
+                    customColorKey = "amethyst",
+                ),
+                "2026-12-03" to DayOverride(
+                    type = ShiftType.CUSTOM,
+                    hours = 0.0,
+                    customLabel = "Врач",
+                    customColorKey = "ruby",
+                ),
+            ),
+        )
+
+        val training = ScheduleEngine.resolveDay(SimpleDate(2026, 12, 2), state, 12, anchor)
+        assertEquals(ShiftType.CUSTOM, training.type)
+        assertEquals("Обучение", training.displayLabel)
+        assertEquals("Обуче…", training.displayShortLabel)
+        assertEquals(6.0, training.hours, 0.001)
+        assertTrue(training.isEffectiveWorking)
+
+        val doctor = ScheduleEngine.resolveDay(SimpleDate(2026, 12, 3), state, 12, anchor)
+        assertEquals(ShiftType.CUSTOM, doctor.type)
+        assertEquals("Врач", doctor.displayLabel)
+        assertEquals("Врач", doctor.displayShortLabel)
+        assertEquals(0.0, doctor.hours, 0.001)
+        assertTrue(!doctor.isEffectiveWorking)
     }
 }

@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.compose.ui.graphics.toArgb
 import com.example.R
 import com.example.model.PersistedAppState
+import com.example.model.ResolvedDay
 import com.example.model.ShiftType
 import com.example.model.ThemeMode
 import com.example.model.paletteFor
@@ -23,6 +24,12 @@ internal data class WidgetVisualStyle(
         ShiftType.OFF -> mutedColor
         ShiftType.HOLIDAY -> colors.danger.toArgb()
         else -> colors.paletteFor(type).text.toArgb()
+    }
+
+    fun shiftColor(day: ResolvedDay): Int = when (day.type) {
+        ShiftType.OFF -> mutedColor
+        ShiftType.HOLIDAY -> colors.danger.toArgb()
+        else -> colors.paletteFor(day).text.toArgb()
     }
 }
 

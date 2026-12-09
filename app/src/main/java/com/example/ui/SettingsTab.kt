@@ -128,17 +128,62 @@ fun SettingsTab(
         }
     }
 
+    var expandedSchedule by remember { mutableStateOf(false) }
+    var expandedHours by remember { mutableStateOf(false) }
+    var expandedSecond by remember { mutableStateOf(false) }
+    var expandedReminders by remember { mutableStateOf(false) }
+    var expandedAppearance by remember { mutableStateOf(false) }
+    var expandedExport by remember { mutableStateOf(false) }
+
+    val scheduleSummary = remember(uiState.persisted.schedule) {
+        val cfg = uiState.persisted.schedule
+        if (cfg.mode == ScheduleMode.CYCLIC) {
+            val workCnt = cfg.cycle.count { it.isWorking }
+            val offCnt = cfg.cycle.size - workCnt
+            "Цикличный • $workCnt/$offCnt (${cfg.cycle.size} дн.)"
+        } else {
+            val workCnt = cfg.weeklyPattern.count { it.isWorking }
+            "По дням • $workCnt раб. / ${7 - workCnt} вых."
+        }
+    }
+    val hoursSummary = remember(uiState.persisted.defaultHours, uiState.persisted.weeklyTargetHours, uiState.monthStats) {
+        val dh = uiState.persisted.defaultHours
+        "День ${ScheduleEngine.formatHours(dh.day)}ч • Ночь ${ScheduleEngine.formatHours(dh.night)}ч • Цель ${ScheduleEngine.formatHours(uiState.monthStats.normHours)}ч"
+    }
+    val secondSummary = remember(uiState.persisted.secondSchedule, uiState.monthStats.sharedOffDays) {
+        val sec = uiState.persisted.secondSchedule
+        if (!sec.enabled) "Выключен"
+        else "${sec.name} • Общих вых.: ${uiState.monthStats.sharedOffDays}"
+    }
+    val reminderSummary = remember(uiState.persisted.reminders) {
+        val rem = uiState.persisted.reminders
+        if (!rem.enabled) "Выключены"
+        else "Вкл • ${rem.formattedTime()}${if (rem.workDaysOnly) " (рабочие)" else ""}"
+    }
+    val appearanceSummary = remember(uiState.persisted.themeMode, uiState.persisted.accentPalette) {
+        if (uiState.persisted.themeMode == ThemeMode.MATERIAL_YOU) {
+            "${uiState.persisted.themeMode.labelRu} • Из обоев"
+        } else {
+            "${uiState.persisted.themeMode.labelRu} • ${uiState.persisted.accentPalette.labelRu}"
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // 1. Primary Schedule Settings
-        AppCard {
-            SectionTitleRow(Icons.Rounded.Tune, "Основной график")
-
+        CollapsibleSectionCard(
+            icon = Icons.Rounded.Tune,
+            title = "Основной график",
+            summary = scheduleSummary,
+            expanded = expandedSchedule,
+            onToggle = { expandedSchedule = !expandedSchedule },
+            headerTestTag = "settings_section_schedule",
+        ) {
             SegmentedModeBar(
                 options = ScheduleMode.entries.map { it.labelRu },
                 selectedIndex = ScheduleMode.entries.indexOf(uiState.persisted.schedule.mode),
@@ -168,9 +213,14 @@ fun SettingsTab(
         }
 
         // 2. Default Hours, Shift Times & Holidays
-        AppCard {
-            SectionTitleRow(Icons.Rounded.Schedule, "Часы, время смен и праздники")
-
+        CollapsibleSectionCard(
+            icon = Icons.Rounded.Schedule,
+            title = "Часы, время смен и цели",
+            summary = hoursSummary,
+            expanded = expandedHours,
+            onToggle = { expandedHours = !expandedHours },
+            headerTestTag = "settings_section_hours",
+        ) {
             DefaultHoursGrid(
                 defaultHours = uiState.persisted.defaultHours,
                 onUpdate = viewModel::updateDefaultHours,
@@ -245,11 +295,17 @@ fun SettingsTab(
         SecondScheduleSettingsCard(
             uiState = uiState,
             viewModel = viewModel,
+            summary = secondSummary,
+            expanded = expandedSecond,
+            onToggle = { expandedSecond = !expandedSecond },
         )
 
         // 4. Evening Shift Reminders
         RemindersSettingsCard(
             config = uiState.persisted.reminders,
+            summary = reminderSummary,
+            expanded = expandedReminders,
+            onToggle = { expandedReminders = !expandedReminders },
             onToggleEnabled = { enable ->
                 if (enable) {
                     withNotificationPermission {
@@ -274,9 +330,14 @@ fun SettingsTab(
         )
 
         // 5. Export, Share & Backup
-        AppCard {
-            SectionTitleRow(Icons.Rounded.Backup, "Экспорт и резервная копия")
-
+        CollapsibleSectionCard(
+            icon = Icons.Rounded.Backup,
+            title = "Экспорт и резервная копия",
+            summary = "Картинка PNG, календарь .ics и JSON-бэкап",
+            expanded = expandedExport,
+            onToggle = { expandedExport = !expandedExport },
+            headerTestTag = "settings_section_export",
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -321,9 +382,15 @@ fun SettingsTab(
             }
         }
 
-        // 6. Theme & Data Reset
-        AppCard {
-            SectionTitleRow(Icons.Rounded.Palette, "Оформление и данные")
+        // 6. Theme, Widgets & Data Reset
+        CollapsibleSectionCard(
+            icon = Icons.Rounded.Palette,
+            title = "Оформление, виджеты и данные",
+            summary = appearanceSummary,
+            expanded = expandedAppearance,
+            onToggle = { expandedAppearance = !expandedAppearance },
+            headerTestTag = "settings_section_appearance",
+        ) {
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -394,7 +461,16 @@ fun SettingsTab(
                 AccentPalette.entries.forEach { accent ->
                     val selected = uiState.persisted.accentPalette == accent
                     val spec = accentSpecFor(accent)
-                    val dotColor = if (colors.isDark) spec.darkPrimary else spec.lightPrimary
+                    val dotColor = when {
+                        colors.isLiquidGlass -> spec.glassPrimary
+                        colors.isDark -> spec.darkPrimary
+                        else -> spec.lightPrimary
+                    }
+                    val checkTint = when {
+                        colors.isLiquidGlass -> spec.glassOnPrimary
+                        colors.isDark -> spec.darkOnPrimary
+                        else -> spec.lightOnPrimary
+                    }
                     Row(
                         modifier = Modifier
                             .heightIn(min = 40.dp)
@@ -423,7 +499,7 @@ fun SettingsTab(
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = null,
-                                    tint = if (colors.isDark) spec.darkOnPrimary else spec.lightOnPrimary,
+                                    tint = checkTint,
                                     modifier = Modifier.size(11.dp),
                                 )
                             }
@@ -830,12 +906,21 @@ private fun ShiftTimesGrid(
 private fun SecondScheduleSettingsCard(
     uiState: WorkScheduleUiState,
     viewModel: WorkScheduleViewModel,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
 ) {
     val colors = LocalScheduleColors.current
     val config = uiState.persisted.secondSchedule
 
-    AppCard {
-        SectionTitleRow(Icons.Rounded.Group, "2-й график (общие выходные)")
+    CollapsibleSectionCard(
+        icon = Icons.Rounded.Group,
+        title = "2-й график (общие выходные)",
+        summary = summary,
+        expanded = expanded,
+        onToggle = onToggle,
+        headerTestTag = "settings_section_second_schedule",
+    ) {
 
         Row(
             modifier = Modifier
@@ -986,13 +1071,22 @@ private fun SecondScheduleSettingsCard(
 @Composable
 private fun RemindersSettingsCard(
     config: ReminderConfig,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
     onUpdateConfig: ((ReminderConfig) -> ReminderConfig) -> Unit,
     onTestNotification: () -> Unit,
 ) {
     val colors = LocalScheduleColors.current
-    AppCard {
-        SectionTitleRow(Icons.Rounded.NotificationsActive, "Напоминания о сменах")
+    CollapsibleSectionCard(
+        icon = Icons.Rounded.NotificationsActive,
+        title = "Напоминания о сменах",
+        summary = summary,
+        expanded = expanded,
+        onToggle = onToggle,
+        headerTestTag = "settings_section_reminders",
+    ) {
 
         ToggleSettingRow(
             title = "Напоминать накануне вечером",

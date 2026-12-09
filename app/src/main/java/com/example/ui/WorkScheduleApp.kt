@@ -18,10 +18,12 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -31,6 +33,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,12 +48,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
@@ -64,6 +68,8 @@ import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
@@ -81,6 +87,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -95,11 +103,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -327,7 +337,10 @@ fun WorkScheduleApp(
             enter = fadeIn(tween(380, easing = FastOutSlowInEasing)),
             exit = fadeOut(tween(280, easing = FastOutSlowInEasing)),
         ) {
-            LiquidGlassBackdrop(modifier = Modifier.fillMaxSize())
+            LiquidGlassBackdrop(
+                accentTint = colors.primary,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         val unreadNotesCount = remember(uiState.notes) { uiState.notes.count { !it.isRead } }
@@ -342,7 +355,9 @@ fun WorkScheduleApp(
                     AppBottomNavBar(
                         activeTab = uiState.activeTab,
                         notesCount = unreadNotesCount,
+                        isHidden = uiState.isDockHidden,
                         onSelectTab = viewModel::selectTab,
+                        onSetHidden = viewModel::setDockHidden,
                     )
                 }
             },
@@ -451,13 +466,19 @@ fun WorkScheduleApp(
     uiState.editingDay?.let { day ->
         DayEditBottomSheet(
             day = day,
+            accentPalette = uiState.persisted.accentPalette,
             defaultHours = uiState.persisted.defaultHours,
             shiftTimes = uiState.persisted.shiftTimes,
             secondScheduleName = uiState.persisted.secondSchedule.name,
+            recentCustomDays = uiState.persisted.recentCustomDays,
             onDismiss = viewModel::closeDayEditor,
-            onSave = { type, hours, note ->
-                viewModel.saveDayEdit(day.date, type, hours, note)
+            onSave = { type, hours, note, customLabel, customColorKey ->
+                viewModel.saveDayEdit(day.date, type, hours, note, customLabel, customColorKey)
             },
+            onUpdateCustomPreset = { id, name, colorKey ->
+                viewModel.updateCustomDayPreset(id, name, colorKey)
+            },
+            onDeleteCustomPreset = viewModel::deleteCustomDayPreset,
             onReset = {
                 viewModel.resetDayOverride(day.date)
             },
@@ -482,7 +503,7 @@ fun WorkScheduleApp(
         )
     }
 
-    // Quick Appearance (Themes + 6 Accents) Sheet
+    // Quick Appearance (Themes + 6 Jewel Accents) Sheet
     if (uiState.isAppearanceSheetOpen) {
         AppearanceBottomSheet(
             currentTheme = uiState.persisted.themeMode,
@@ -623,10 +644,11 @@ private fun HeaderActionTile(
     val baseMod = if (colors.isLiquidGlass) {
         Modifier
             .size(40.dp)
-            .liquidGlassSurface(
+            .mosaicGlassTile(
                 cornerRadius = corner,
-                tint = if (active) colors.primary.copy(alpha = 0.24f) else Color(0x30171A21),
-                highlightStrength = 0.72f,
+                fillTint = if (active) colors.primary.copy(alpha = 0.28f) else Color(0x30171A21),
+                rimColor = if (active) colors.primary.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.35f),
+                highlightStrength = 0.80f,
             )
             .springScaleClickable(pressedScale = 0.90f, onClick = onClick)
             .testTag(testTagName)
@@ -662,228 +684,453 @@ private fun tabIcons(tab: AppTab): Pair<ImageVector, ImageVector> = when (tab) {
 }
 
 /**
- * Unified floating island dockbar across ALL themes (Light, Dark, AMOLED, Material You, Liquid Glass)
- * with spring-animated gliding active indicator and explicit navigationBarsPadding().
+ * Cyclic Rotating-Accordion Floating Dockbar + Compact Pull-to-Hide Handle ("язычок").
+ * - Horizontal swipe or tapping side tabs cyclically rotates the active tab into the wide center pill.
+ * - Vertical pull down/up (or tap) on the compact bottom handle hides or reveals the dockbar.
+ * - Uses navigationBarsPadding() so both gesture navigation and 3-button Android bars remain completely unobstructed.
  */
 @Composable
 private fun AppBottomNavBar(
     activeTab: AppTab,
     notesCount: Int,
+    isHidden: Boolean,
     onSelectTab: (AppTab) -> Unit,
+    onSetHidden: (Boolean) -> Unit,
 ) {
     val colors = LocalScheduleColors.current
     val haptics = LocalHapticFeedback.current
     val tabs = AppTab.entries
-    val selectedIndex = tabs.indexOf(activeTab).coerceAtLeast(0)
+    val activeIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
+    val prevTab = tabs[(activeIdx - 1 + tabs.size) % tabs.size]
+    val nextTab = tabs[(activeIdx + 1) % tabs.size]
+    val oppositeTab = tabs[(activeIdx + 2) % tabs.size]
 
-    val outerCorner = if (colors.isLiquidGlass) 28.dp else 22.dp
-    val innerCorner = if (colors.isLiquidGlass) 23.dp else 17.dp
+    var rotateDir by remember { mutableIntStateOf(1) }
+    var horizDragAccum by remember { mutableFloatStateOf(0f) }
+    var vertDragAccum by remember { mutableFloatStateOf(0f) }
 
-    Box(
+    fun rotateTo(target: AppTab, direction: Int) {
+        rotateDir = direction
+        if (target != activeTab) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onSelectTab(target)
+        }
+    }
+
+    val outerCorner = if (colors.isLiquidGlass) 26.dp else 22.dp
+    val innerCorner = if (colors.isLiquidGlass) 20.dp else 16.dp
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 14.dp)
+            .padding(bottom = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val dockBaseMod = when {
-            colors.isLiquidGlass -> Modifier
-                .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .height(64.dp)
-                .liquidGlassSurface(
-                    cornerRadius = outerCorner,
-                    tint = Color(0x4214171E),
-                    highlightStrength = 0.85f,
+        // Compact Pull-to-Hide / Pull-to-Reveal Handle ("язычок")
+        Box(
+            modifier = Modifier
+                .width(104.dp)
+                .height(28.dp)
+                .pointerInput(isHidden) {
+                    detectVerticalDragGestures(
+                        onDragStart = { vertDragAccum = 0f },
+                        onVerticalDrag = { _, dragAmount ->
+                            vertDragAccum += dragAmount
+                        },
+                        onDragEnd = {
+                            if (!isHidden && vertDragAccum > 24f) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSetHidden(true)
+                            } else if (isHidden && vertDragAccum < -20f) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSetHidden(false)
+                            }
+                            vertDragAccum = 0f
+                        },
+                        onDragCancel = { vertDragAccum = 0f },
+                    )
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSetHidden(!isHidden)
+                }
+                .testTag("dock_visibility_handle"),
+            contentAlignment = Alignment.Center,
+        ) {
+            val handleBg = when {
+                colors.isLiquidGlass -> Color(0x52171B24)
+                colors.isAmoled -> Color(0xFF0A0C10)
+                else -> colors.card
+            }
+            val handleBorder = when {
+                colors.isLiquidGlass -> colors.primary.copy(alpha = 0.45f)
+                else -> colors.border
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(handleBg)
+                    .border(1.dp, handleBorder, RoundedCornerShape(99.dp))
+                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(18.dp)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(colors.muted.copy(alpha = 0.65f)),
                 )
-                .padding(5.dp)
-
-            colors.isAmoled -> Modifier
-                .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .height(64.dp)
-                .clip(RoundedCornerShape(outerCorner))
-                .background(Color(0xFF050608))
-                .border(1.dp, Color(0xFF232630), RoundedCornerShape(outerCorner))
-                .padding(5.dp)
-
-            colors.isDark -> Modifier
-                .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .height(64.dp)
-                .shadow(elevation = 6.dp, shape = RoundedCornerShape(outerCorner), clip = false)
-                .clip(RoundedCornerShape(outerCorner))
-                .background(colors.card)
-                .border(1.dp, colors.border, RoundedCornerShape(outerCorner))
-                .padding(5.dp)
-
-            else -> Modifier
-                .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .height(64.dp)
-                .shadow(
-                    elevation = 8.dp,
-                    shape = RoundedCornerShape(outerCorner),
-                    ambientColor = Color.Black.copy(alpha = 0.10f),
-                    spotColor = Color.Black.copy(alpha = 0.12f),
-                    clip = false,
+                Icon(
+                    imageVector = if (isHidden) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = if (isHidden) "Показать нижнюю панель" else "Скрыть нижнюю панель",
+                    tint = if (isHidden) colors.primary else colors.muted,
+                    modifier = Modifier.size(16.dp),
                 )
-                .clip(RoundedCornerShape(outerCorner))
-                .background(colors.card)
-                .border(1.dp, colors.border, RoundedCornerShape(outerCorner))
-                .padding(5.dp)
+            }
         }
 
-        BoxWithConstraints(modifier = dockBaseMod) {
-            val slotWidth = maxWidth / tabs.size
-            val indicatorX by animateDpAsState(
-                targetValue = slotWidth * selectedIndex,
-                animationSpec = spring(
-                    dampingRatio = 0.74f,
-                    stiffness = 410f,
-                ),
-                label = "floating_dock_indicator",
-            )
-
-            // Gliding active tab capsule tailored per theme
-            val indicatorMod = when {
+        // Collapsible Rotating-Accordion Dockbar
+        AnimatedVisibility(
+            visible = !isHidden,
+            enter = expandVertically(
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                expandFrom = Alignment.Bottom,
+            ) + fadeIn(tween(170)),
+            exit = shrinkVertically(
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = 460f),
+                shrinkTowards = Alignment.Bottom,
+            ) + fadeOut(tween(140)),
+        ) {
+            val dockBaseMod = when {
                 colors.isLiquidGlass -> Modifier
-                    .offset(x = indicatorX)
-                    .width(slotWidth)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(innerCorner))
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.18f),
-                                colors.primary.copy(alpha = 0.24f),
-                            )
-                        )
+                    .padding(top = 2.dp)
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .liquidGlassSurface(
+                        cornerRadius = outerCorner,
+                        tint = Color(0x46141720),
+                        highlightStrength = 0.86f,
+                        accentRim = colors.primary.copy(alpha = 0.55f),
                     )
-                    .border(
-                        width = 0.85.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.48f),
-                                colors.primary.copy(alpha = 0.28f),
-                            )
-                        ),
-                        shape = RoundedCornerShape(innerCorner),
-                    )
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
 
                 colors.isAmoled -> Modifier
-                    .offset(x = indicatorX)
-                    .width(slotWidth)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(innerCorner))
-                    .background(colors.primarySoft)
-                    .border(
-                        width = 1.dp,
-                        color = colors.primary.copy(alpha = 0.42f),
-                        shape = RoundedCornerShape(innerCorner),
-                    )
+                    .padding(top = 2.dp)
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .clip(RoundedCornerShape(outerCorner))
+                    .background(Color(0xFF050608))
+                    .border(1.dp, Color(0xFF232630), RoundedCornerShape(outerCorner))
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
 
                 colors.isDark -> Modifier
-                    .offset(x = indicatorX)
-                    .width(slotWidth)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(innerCorner))
-                    .background(colors.primarySoft)
+                    .padding(top = 2.dp)
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .shadow(elevation = 6.dp, shape = RoundedCornerShape(outerCorner), clip = false)
+                    .clip(RoundedCornerShape(outerCorner))
+                    .background(colors.card)
+                    .border(1.dp, colors.border, RoundedCornerShape(outerCorner))
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
 
                 else -> Modifier
-                    .offset(x = indicatorX)
-                    .width(slotWidth)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(innerCorner))
-                    .background(colors.primary)
+                    .padding(top = 2.dp)
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .shadow(
+                        elevation = 8.dp,
+                        shape = RoundedCornerShape(outerCorner),
+                        ambientColor = Color.Black.copy(alpha = 0.10f),
+                        spotColor = Color.Black.copy(alpha = 0.12f),
+                        clip = false,
+                    )
+                    .clip(RoundedCornerShape(outerCorner))
+                    .background(colors.card)
+                    .border(1.dp, colors.border, RoundedCornerShape(outerCorner))
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
             }
 
-            Box(modifier = indicatorMod)
+            Column(
+                modifier = dockBaseMod
+                    .pointerInput(activeTab) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { horizDragAccum = 0f },
+                            onHorizontalDrag = { _, dragAmount ->
+                                horizDragAccum += dragAmount
+                            },
+                            onDragEnd = {
+                                when {
+                                    horizDragAccum < -42f -> rotateTo(nextTab, direction = 1)
+                                    horizDragAccum > 42f -> rotateTo(prevTab, direction = -1)
+                                }
+                                horizDragAccum = 0f
+                            },
+                            onDragCancel = { horizDragAccum = 0f },
+                        )
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = {
+                        val enterSlide: (Int) -> Int = { w -> (w * 0.18f).toInt() * rotateDir }
+                        val exitSlide: (Int) -> Int = { w -> -(w * 0.16f).toInt() * rotateDir }
+                        (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
+                            slideInHorizontally(tween(220, easing = FastOutSlowInEasing), enterSlide))
+                            .togetherWith(
+                                fadeOut(tween(130, easing = FastOutSlowInEasing)) +
+                                    slideOutHorizontally(tween(170, easing = FastOutSlowInEasing), exitSlide)
+                            )
+                    },
+                    label = "cyclic_dock_wheel",
+                ) { centerTab ->
+                    val cIdx = tabs.indexOf(centerTab).coerceAtLeast(0)
+                    val leftTab = tabs[(cIdx - 1 + tabs.size) % tabs.size]
+                    val rightTab = tabs[(cIdx + 1) % tabs.size]
 
-            Row(modifier = Modifier.fillMaxSize()) {
-                tabs.forEach { tab ->
-                    val selected = tab == activeTab
-                    val (filledIcon, outlinedIcon) = tabIcons(tab)
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.10f else 1f,
-                        animationSpec = spring(dampingRatio = 0.54f, stiffness = 460f),
-                        label = "dock_tab_scale_${tab.name}",
-                    )
-                    val targetTint = when {
-                        colors.isLiquidGlass -> if (selected) Color.White else Color(0xFFBDC4D2)
-                        !colors.isDark -> if (selected) colors.onPrimary else colors.muted
-                        else -> if (selected) colors.primary else colors.muted
-                    }
-                    val tint by animateColorAsState(
-                        targetValue = targetTint,
-                        animationSpec = tween(180),
-                        label = "dock_tab_tint_${tab.name}",
-                    )
-                    val interaction = remember { MutableInteractionSource() }
-
-                    Column(
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(innerCorner))
-                            .clickable(
-                                interactionSource = interaction,
-                                indication = null,
-                            ) {
-                                if (!selected) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                onSelectTab(tab)
-                            }
-                            .testTag("nav_tab_${tab.name.lowercase()}"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
+                        // Left cyclic side tab
+                        DockSideSlot(
+                            tab = leftTab,
+                            notesCount = notesCount,
+                            corner = innerCorner,
+                            onClick = { rotateTo(leftTab, direction = -1) },
+                            modifier = Modifier.weight(1f),
+                        )
+
+                        // Wide expanded CENTER active accordion pill
+                        DockCenterActiveSlot(
+                            tab = centerTab,
+                            notesCount = notesCount,
+                            corner = innerCorner,
+                            onClick = { /* already active in center */ },
+                            modifier = Modifier.weight(1.95f),
+                        )
+
+                        // Right cyclic side tab
+                        DockSideSlot(
+                            tab = rightTab,
+                            notesCount = notesCount,
+                            corner = innerCorner,
+                            onClick = { rotateTo(rightTab, direction = 1) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(5.dp))
+
+                // Compact 4-dot cyclic position strip (tapping opposite dot jumps straight to 4th tab)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tabs.forEach { tab ->
+                        val isCurrent = tab == activeTab
+                        val isOppositeWithUnread = tab == oppositeTab && tab == AppTab.NOTES && notesCount > 0
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (isCurrent) 20.dp else 6.dp,
+                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
+                            label = "dock_dot_w_${tab.name}",
+                        )
+                        val dotColor by animateColorAsState(
+                            targetValue = when {
+                                isCurrent -> colors.primary
+                                isOppositeWithUnread -> colors.noteDot
+                                else -> colors.muted.copy(alpha = 0.35f)
+                            },
+                            animationSpec = tween(180),
+                            label = "dock_dot_c_${tab.name}",
+                        )
                         Box(
-                            modifier = Modifier.graphicsLayer {
-                                scaleX = iconScale
-                                scaleY = iconScale
-                            }
-                        ) {
-                            if (tab == AppTab.NOTES && notesCount > 0) {
-                                BadgedBox(
-                                    badge = {
-                                        Badge(
-                                            containerColor = colors.noteDot,
-                                            contentColor = Color.White,
-                                        ) {
-                                            Text(notesCount.coerceAtMost(99).toString(), fontSize = 10.sp)
-                                        }
-                                    }
+                            modifier = Modifier
+                                .width(dotWidth)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
                                 ) {
-                                    Icon(
-                                        imageVector = if (selected) filledIcon else outlinedIcon,
-                                        contentDescription = tab.labelRu,
-                                        tint = tint,
-                                        modifier = Modifier.size(21.dp),
-                                    )
+                                    val dir = if (tab == prevTab) -1 else 1
+                                    rotateTo(tab, direction = dir)
                                 }
-                            } else {
-                                Icon(
-                                    imageVector = if (selected) filledIcon else outlinedIcon,
-                                    contentDescription = tab.labelRu,
-                                    tint = tint,
-                                    modifier = Modifier.size(21.dp),
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = tab.labelRu,
-                            fontSize = 10.5.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = tint,
-                            maxLines = 1,
+                                .testTag("dock_dot_${tab.name.lowercase()}"),
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DockCenterActiveSlot(
+    tab: AppTab,
+    notesCount: Int,
+    corner: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalScheduleColors.current
+    val (filledIcon, _) = tabIcons(tab)
+    val contentTint = when {
+        colors.isLiquidGlass -> Color.White
+        !colors.isDark -> colors.onPrimary
+        else -> colors.primary
+    }
+
+    val pillMod = when {
+        colors.isLiquidGlass -> modifier
+            .fillMaxHeight()
+            .mosaicGlassTile(
+                cornerRadius = corner,
+                fillTint = colors.primary.copy(alpha = 0.34f),
+                rimColor = colors.primary.copy(alpha = 0.80f),
+                highlightStrength = 0.95f,
+            )
+
+        colors.isAmoled -> modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(corner))
+            .background(colors.primarySoft)
+            .border(1.dp, colors.primary.copy(alpha = 0.48f), RoundedCornerShape(corner))
+
+        colors.isDark -> modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(corner))
+            .background(colors.primarySoft)
+            .border(1.dp, colors.primary.copy(alpha = 0.28f), RoundedCornerShape(corner))
+
+        else -> modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(corner))
+            .background(colors.primary)
+    }
+
+    Row(
+        modifier = pillMod
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .testTag("nav_tab_${tab.name.lowercase()}")
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        DockTabIcon(
+            tab = tab,
+            icon = filledIcon,
+            tint = contentTint,
+            notesCount = notesCount,
+            sizeDp = 21,
+        )
+        Spacer(modifier = Modifier.width(7.dp))
+        Text(
+            text = tab.labelRu,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = contentTint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun DockSideSlot(
+    tab: AppTab,
+    notesCount: Int,
+    corner: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalScheduleColors.current
+    val (_, outlinedIcon) = tabIcons(tab)
+    val tint = if (colors.isLiquidGlass) Color(0xFFBFC6D4) else colors.muted
+
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(corner))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .testTag("nav_tab_${tab.name.lowercase()}")
+            .padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        DockTabIcon(
+            tab = tab,
+            icon = outlinedIcon,
+            tint = tint,
+            notesCount = notesCount,
+            sizeDp = 19,
+        )
+        Spacer(modifier = Modifier.height(1.dp))
+        Text(
+            text = tab.labelRu,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = tint.copy(alpha = 0.88f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun DockTabIcon(
+    tab: AppTab,
+    icon: ImageVector,
+    tint: Color,
+    notesCount: Int,
+    sizeDp: Int,
+) {
+    val colors = LocalScheduleColors.current
+    if (tab == AppTab.NOTES && notesCount > 0) {
+        BadgedBox(
+            badge = {
+                Badge(
+                    containerColor = colors.noteDot,
+                    contentColor = Color.White,
+                ) {
+                    Text(notesCount.coerceAtMost(99).toString(), fontSize = 9.sp)
+                }
+            }
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = tab.labelRu,
+                tint = tint,
+                modifier = Modifier.size(sizeDp.dp),
+            )
+        }
+    } else {
+        Icon(
+            imageVector = icon,
+            contentDescription = tab.labelRu,
+            tint = tint,
+            modifier = Modifier.size(sizeDp.dp),
+        )
     }
 }
 
@@ -922,22 +1169,13 @@ private fun AppNavRail(
                             scaleY = iconScale
                         }
                     ) {
-                        if (tab == AppTab.NOTES && notesCount > 0) {
-                            BadgedBox(
-                                badge = {
-                                    Badge(
-                                        containerColor = colors.noteDot,
-                                        contentColor = Color.White,
-                                    ) {
-                                        Text(notesCount.coerceAtMost(99).toString())
-                                    }
-                                }
-                            ) {
-                                Icon(if (selected) filledIcon else outlinedIcon, contentDescription = tab.labelRu)
-                            }
-                        } else {
-                            Icon(if (selected) filledIcon else outlinedIcon, contentDescription = tab.labelRu)
-                        }
+                        DockTabIcon(
+                            tab = tab,
+                            icon = if (selected) filledIcon else outlinedIcon,
+                            tint = if (selected) colors.primary else colors.muted,
+                            notesCount = notesCount,
+                            sizeDp = 22,
+                        )
                     }
                 },
                 label = { Text(tab.labelRu, fontSize = 11.sp) },
@@ -954,12 +1192,14 @@ private fun AppNavRail(
 }
 
 /**
- * Calm, neutral smoky-titanium atmospheric backdrop for Liquid Glass (Variant A):
- * deep anthracite-to-graphite gradient with gentle drifting silver-frost ambient light
- * so shift colors remain the crisp focal point.
+ * Calm, neutral smoky-titanium atmospheric backdrop for Liquid Glass:
+ * deep anthracite-to-graphite gradient with gentle drifting silver-frost and subtle jewel-accent refraction.
  */
 @Composable
-private fun LiquidGlassBackdrop(modifier: Modifier = Modifier) {
+private fun LiquidGlassBackdrop(
+    accentTint: Color,
+    modifier: Modifier = Modifier,
+) {
     val infiniteTransition = rememberInfiniteTransition(label = "liquid_glass_ambient")
     val phase by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -979,57 +1219,57 @@ private fun LiquidGlassBackdrop(modifier: Modifier = Modifier) {
         drawRect(
             brush = Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to Color(0xFF1F232B),
-                    0.22f to Color(0xFF171A21),
-                    0.56f to Color(0xFF12141A),
-                    1.0f to Color(0xFF0C0E12),
+                    0.0f to Color(0xFF1D2028),
+                    0.24f to Color(0xFF151820),
+                    0.58f to Color(0xFF101319),
+                    1.0f to Color(0xFF0B0D11),
                 ),
             )
         )
 
-        // Soft silver-frost ambient highlight across upper edge
+        // Soft silver-frost + subtle accent ambient highlight across upper edge
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0x2AE2E8F0),
-                    Color(0x1294A3B8),
+                    accentTint.copy(alpha = 0.13f),
+                    Color(0x1494A3B8),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.50f + driftX, size.height * 0.05f),
-                radius = size.maxDimension * 0.58f,
+                center = Offset(size.width * 0.50f + driftX, size.height * 0.06f),
+                radius = size.maxDimension * 0.56f,
             ),
-            radius = size.maxDimension * 0.58f,
-            center = Offset(size.width * 0.50f + driftX, size.height * 0.05f),
+            radius = size.maxDimension * 0.56f,
+            center = Offset(size.width * 0.50f + driftX, size.height * 0.06f),
         )
 
         // Subtle cool titanium sheen on right mid-band
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0x1CCBD5E1),
-                    Color(0x0A64748B),
+                    Color(0x18CBD5E1),
+                    accentTint.copy(alpha = 0.07f),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.86f - driftX * 0.7f, size.height * 0.38f + driftY),
+                center = Offset(size.width * 0.86f - driftX * 0.7f, size.height * 0.40f + driftY),
                 radius = size.maxDimension * 0.42f,
             ),
             radius = size.maxDimension * 0.42f,
-            center = Offset(size.width * 0.86f - driftX * 0.7f, size.height * 0.38f + driftY),
+            center = Offset(size.width * 0.86f - driftX * 0.7f, size.height * 0.40f + driftY),
         )
 
-        // Subtle muted graphite-silver glow behind floating dockbar
+        // Subtle muted glow behind floating dockbar
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0x1EE2E8F0),
+                    accentTint.copy(alpha = 0.12f),
                     Color(0x0B334155),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.34f + driftX * 0.6f, size.height * 0.94f - driftY * 0.5f),
+                center = Offset(size.width * 0.36f + driftX * 0.6f, size.height * 0.94f - driftY * 0.5f),
                 radius = size.maxDimension * 0.44f,
             ),
             radius = size.maxDimension * 0.44f,
-            center = Offset(size.width * 0.34f + driftX * 0.6f, size.height * 0.94f - driftY * 0.5f),
+            center = Offset(size.width * 0.36f + driftX * 0.6f, size.height * 0.94f - driftY * 0.5f),
         )
     }
 }

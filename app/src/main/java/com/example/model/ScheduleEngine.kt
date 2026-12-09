@@ -21,7 +21,27 @@ data class ResolvedDay(
     val holidayName: String?,
     val secondScheduleType: ShiftType?,
     val isSharedOff: Boolean,
-)
+    val customLabel: String = "",
+    val customColorKey: String? = null,
+) {
+    val displayLabel: String
+        get() = if (type == ShiftType.CUSTOM) customLabel.ifBlank { type.labelRu } else type.labelRu
+
+    val displayShortLabel: String
+        get() = if (type == ShiftType.CUSTOM) {
+            val clean = customLabel.trim()
+            when {
+                clean.isEmpty() -> type.shortRu
+                clean.length <= 6 -> clean
+                else -> clean.take(5) + "…"
+            }
+        } else {
+            type.shortRu
+        }
+
+    val isEffectiveWorking: Boolean
+        get() = type.isWorking || (type == ShiftType.CUSTOM && hours > 0.0)
+}
 
 @Immutable
 data class WeekRow(
@@ -105,7 +125,20 @@ data class NoteEntry(
     val isRead: Boolean,
     val isPast: Boolean,
     val isToday: Boolean,
-)
+    val customLabel: String = "",
+    val customColorKey: String? = null,
+) {
+    val displayLabel: String
+        get() = if (type == ShiftType.CUSTOM) customLabel.ifBlank { type.labelRu } else type.labelRu
+
+    val displayShortLabel: String
+        get() = if (type == ShiftType.CUSTOM) {
+            val clean = customLabel.trim()
+            if (clean.isEmpty()) type.shortRu else clean.take(10)
+        } else {
+            type.shortRu
+        }
+}
 
 @Immutable
 data class YearMonthSummary(
@@ -164,16 +197,26 @@ object ScheduleEngine {
         val resolvedType = override?.type ?: baseType
         val defaultForType = state.defaultHours.forType(resolvedType)
         val resolvedHours = override?.hours ?: defaultForType
-        val isCustomHours = override?.hours != null && abs(override.hours - defaultForType) > 0.001
+        val isCustomHours = override?.hours != null &&
+            resolvedType != ShiftType.CUSTOM &&
+            abs(override.hours - defaultForType) > 0.001
         val isOverridden = override != null && (override.type != null || override.hours != null)
 
+        val isEffectiveWorking = resolvedType.isWorking || (resolvedType == ShiftType.CUSTOM && resolvedHours > 0.0)
         val secondType = if (state.secondSchedule.enabled) {
             resolveBaseShift(date, state.secondSchedule.schedule)
         } else {
             null
         }
-        val isSharedOff = secondType != null && !resolvedType.isWorking && !secondType.isWorking
+        val isSharedOff = secondType != null && !isEffectiveWorking && !secondType.isWorking
         val holiday = if (state.showHolidays) RussianHolidays.holidayName(date) else null
+
+        val customLabel = if (resolvedType == ShiftType.CUSTOM) {
+            override?.customLabel?.trim().orEmpty()
+        } else ""
+        val customColorKey = if (resolvedType == ShiftType.CUSTOM) {
+            override?.customColorKey ?: CustomDayColor.AMETHYST.key
+        } else null
 
         return ResolvedDay(
             date = date,
@@ -191,6 +234,8 @@ object ScheduleEngine {
             holidayName = holiday,
             secondScheduleType = secondType,
             isSharedOff = isSharedOff,
+            customLabel = customLabel,
+            customColorKey = customColorKey,
         )
     }
 
@@ -215,7 +260,7 @@ object ScheduleEngine {
                 resolveDay(cursor.plusDays(offset), state, month, today)
             }
             val totalHours = days.sumOf { it.hours }
-            val workShifts = days.count { it.type.isWorking }
+            val workShifts = days.count { it.isEffectiveWorking }
             val isCurrentWeek = days.any { it.date == today }
 
             weeks.add(
@@ -255,10 +300,10 @@ object ScheduleEngine {
 
         for (offset in 1L..45L) {
             val probe = resolveDay(today.plusDays(offset), state, today.month, today)
-            if (nextOffDaysAhead == null && !probe.type.isWorking) {
+            if (nextOffDaysAhead == null && !probe.isEffectiveWorking) {
                 nextOffDaysAhead = offset.toInt()
             }
-            if (nextWorkDay == null && probe.type.isWorking) {
+            if (nextWorkDay == null && probe.isEffectiveWorking) {
                 nextWorkDay = probe
             }
             if (nextOffDaysAhead != null && nextWorkDay != null) break
@@ -295,7 +340,7 @@ object ScheduleEngine {
             val date = SimpleDate(year, month, d)
             val resolved = resolveDay(date, state, month, today)
             totalHours += resolved.hours
-            if (resolved.type.isWorking) {
+            if (resolved.isEffectiveWorking) {
                 workShifts++
                 if (RussianHolidays.isHoliday(date)) holidayWorkShifts++
             }
@@ -307,6 +352,7 @@ object ScheduleEngine {
                 ShiftType.OFF, ShiftType.SLEEP, ShiftType.HOLIDAY -> offDays++
                 ShiftType.VACATION -> vacationDays++
                 ShiftType.SICK -> sickDays++
+                ShiftType.CUSTOM -> if (!resolved.isEffectiveWorking) offDays++
             }
             if (resolved.isSharedOff) {
                 sharedOffDates.add(date)
@@ -378,10 +424,10 @@ object ScheduleEngine {
 
             if (isFirstHalf) {
                 firstHalfHours += resolved.hours
-                if (resolved.type.isWorking) firstHalfShifts++
+                if (resolved.isEffectiveWorking) firstHalfShifts++
             } else {
                 secondHalfHours += resolved.hours
-                if (resolved.type.isWorking) secondHalfShifts++
+                if (resolved.isEffectiveWorking) secondHalfShifts++
             }
 
             when (resolved.type) {
@@ -429,6 +475,24 @@ object ScheduleEngine {
                         firstHalfExtraShifts++
                     }
                 }
+                ShiftType.CUSTOM -> {
+                    if (resolved.hours > 0.0) {
+                        regularHours += resolved.hours
+                        regularShifts++
+                        if (isFirstHalf) {
+                            firstHalfRegularHours += resolved.hours
+                            firstHalfRegularShifts++
+                        }
+                        if (isHoliday) {
+                            holidayHours += resolved.hours
+                            holidayShifts++
+                            if (isFirstHalf) {
+                                firstHalfHolidayHours += resolved.hours
+                                firstHalfHolidayShifts++
+                            }
+                        }
+                    }
+                }
                 else -> {
                     if (resolved.hours > 0.0) {
                         regularHours += resolved.hours
@@ -454,7 +518,7 @@ object ScheduleEngine {
                 basePay = regularHours * cfg.rate
                 nightBonusPay = nightHours * cfg.rate * (cfg.nightBonusPercent / 100.0)
                 extraPay = extraHours * cfg.rate * cfg.extraMultiplier
-                holidayBonusPay = holidayHours * cfg.rate // +100% for 2x total
+                holidayBonusPay = holidayHours * cfg.rate
                 firstHalfGross = firstHalfRegularHours * cfg.rate +
                     firstHalfNightHours * cfg.rate * (cfg.nightBonusPercent / 100.0) +
                     firstHalfExtraHours * cfg.rate * cfg.extraMultiplier +
@@ -527,6 +591,8 @@ object ScheduleEngine {
                     isRead = override.noteRead,
                     isPast = date < today,
                     isToday = date == today,
+                    customLabel = resolved.customLabel,
+                    customColorKey = resolved.customColorKey,
                 )
             }
             .sortedBy { it.date }

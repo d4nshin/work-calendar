@@ -31,6 +31,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -85,12 +88,16 @@ fun AnalyticsTab(
         SimpleDate(uiState.displayYear, uiState.displayMonth, 1).monthTitleRu()
     }
 
+    var expandedNorm by remember { mutableStateOf(true) }
+    var expandedSalary by remember { mutableStateOf(false) }
+    var expandedYearly by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Month Selector Pill
         AppCard {
@@ -161,25 +168,31 @@ fun AnalyticsTab(
             }
         }
 
-        // Norm Progress & Shift Distribution Card
+        // Collapsible Norm Progress & Shift Distribution Card
         NormAndBreakdownCard(
             stats = uiState.monthStats,
+            expanded = expandedNorm,
+            onToggle = { expandedNorm = !expandedNorm },
             onOpenNormEditor = viewModel::openNormEditor,
         )
 
-        // Salary + Advance/Final Split Card
+        // Collapsible Salary + Advance/Final Split Card
         SalaryFullCard(
             config = uiState.persisted.salary,
             breakdown = uiState.salaryBreakdown,
+            expanded = expandedSalary,
+            onToggle = { expandedSalary = !expandedSalary },
             onUpdateSalary = viewModel::updateSalary,
         )
 
-        // Yearly 12-Month Bar Chart Card
+        // Collapsible Yearly 12-Month Bar Chart Card
         YearlyChartCard(
             year = uiState.displayYear,
             selectedMonth = uiState.displayMonth,
             summaries = uiState.yearSummaries,
             hasRate = uiState.salaryBreakdown.hasRate,
+            expanded = expandedYearly,
+            onToggle = { expandedYearly = !expandedYearly },
             onSelectMonth = { m -> viewModel.setDisplayMonth(uiState.displayYear, m) },
         )
 
@@ -191,6 +204,8 @@ fun AnalyticsTab(
 @Composable
 private fun NormAndBreakdownCard(
     stats: MonthStats,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     onOpenNormEditor: () -> Unit,
 ) {
     val colors = LocalScheduleColors.current
@@ -237,40 +252,36 @@ private fun NormAndBreakdownCard(
         else -> colors.sharedDot
     }
 
-    AppCard {
+    CollapsibleSectionCard(
+        icon = Icons.Rounded.Schedule,
+        title = "План и факт часов",
+        summary = "${ScheduleEngine.formatHours(stats.totalHours)} / ${ScheduleEngine.formatHours(stats.normHours)} ч • $deltaShort ($pct%)",
+        expanded = expanded,
+        onToggle = onToggle,
+        headerTestTag = "analytics_section_norm",
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (stats.isCustomNorm) colors.primarySoft else colors.cardSub)
+                    .border(
+                        width = 1.dp,
+                        color = if (stats.isCustomNorm) colors.primary.copy(alpha = 0.35f) else colors.border,
+                        shape = RoundedCornerShape(6.dp),
+                    )
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = "План и факт часов",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.text,
+                    text = if (stats.isCustomNorm) "Личная цель месяца" else "Норма РФ",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (stats.isCustomNorm) colors.primary else colors.muted,
                 )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (stats.isCustomNorm) colors.primarySoft else colors.cardSub)
-                        .border(
-                            width = 1.dp,
-                            color = if (stats.isCustomNorm) colors.primary.copy(alpha = 0.35f) else colors.border,
-                            shape = RoundedCornerShape(6.dp),
-                        )
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = if (stats.isCustomNorm) "Личная цель" else "Норма РФ",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (stats.isCustomNorm) colors.primary else colors.muted,
-                    )
-                }
             }
             ActionPillButton(
                 text = "Цель",
@@ -506,6 +517,8 @@ private fun ShiftCountBadge(type: ShiftType, count: Int) {
 private fun SalaryFullCard(
     config: SalaryConfig,
     breakdown: SalaryBreakdown,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     onUpdateSalary: ((SalaryConfig) -> SalaryConfig) -> Unit,
 ) {
     val colors = LocalScheduleColors.current
@@ -530,14 +543,20 @@ private fun SalaryFullCard(
         }
     }
 
-    AppCard {
-        Text(
-            text = "Расчёт зарплаты, аванс и расчёт",
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = colors.text,
-            modifier = Modifier.padding(bottom = 10.dp),
-        )
+    val salarySummary = if (breakdown.hasRate) {
+        "${ScheduleEngine.formatCurrency(breakdown.netTotal)} • Аванс ${ScheduleEngine.formatCurrency(breakdown.advanceHalf.netAmount)}"
+    } else {
+        "Укажите ставку, доплаты и премию"
+    }
+
+    CollapsibleSectionCard(
+        icon = Icons.Rounded.AccountBalanceWallet,
+        title = "Зарплата, аванс и расчёт",
+        summary = salarySummary,
+        expanded = expanded,
+        onToggle = onToggle,
+        headerTestTag = "analytics_section_salary",
+    ) {
 
         SegmentedModeBar(
             options = PayMode.entries.map { it.labelRu },
@@ -748,6 +767,8 @@ private fun YearlyChartCard(
     selectedMonth: Int,
     summaries: List<YearMonthSummary>,
     hasRate: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     onSelectMonth: (Int) -> Unit,
 ) {
     val colors = LocalScheduleColors.current
@@ -758,39 +779,33 @@ private fun YearlyChartCard(
     val totalYearShifts = remember(summaries) { summaries.sumOf { it.workShifts } }
     val totalYearSalary = remember(summaries) { summaries.sumOf { it.netSalary } }
 
-    AppCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column {
-                Text(
-                    text = "Статистика за $year год",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.text,
-                )
-                Text(
-                    text = if (useSalary) {
-                        "Всего за год: ${ScheduleEngine.formatCurrency(totalYearSalary)}"
-                    } else {
-                        "Всего: ${ScheduleEngine.formatHours(totalYearHours)} ч • $totalYearShifts см."
-                    },
-                    fontSize = 12.sp,
-                    color = colors.muted,
-                )
-            }
-            if (hasRate) {
+    val yearSummary = if (useSalary) {
+        "Всего за год: ${ScheduleEngine.formatCurrency(totalYearSalary)}"
+    } else {
+        "${ScheduleEngine.formatHours(totalYearHours)} ч • $totalYearShifts см."
+    }
+
+    CollapsibleSectionCard(
+        icon = Icons.Rounded.BarChart,
+        title = "Статистика за $year год",
+        summary = yearSummary,
+        expanded = expanded,
+        onToggle = onToggle,
+        headerTestTag = "analytics_section_yearly",
+    ) {
+        if (hasRate) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
                 ActionPillButton(
-                    text = if (useSalary) "Часы" else "Рубли",
+                    text = if (useSalary) "Показать часы" else "Показать рубли",
                     onClick = { showSalaryMetric = !showSalaryMetric },
                     testTagName = "yearly_chart_metric_toggle",
                 )
             }
+            Spacer(modifier = Modifier.height(10.dp))
         }
-
-        Spacer(modifier = Modifier.height(14.dp))
 
         if (summaries.size == 12) {
             val values = summaries.map { if (useSalary) it.netSalary else it.totalHours }

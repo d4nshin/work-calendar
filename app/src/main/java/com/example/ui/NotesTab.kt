@@ -96,7 +96,7 @@ fun NotesTab(
             val matchesQuery = q.isEmpty() ||
                 entry.note.lowercase().contains(q) ||
                 entry.date.fullDateRu().lowercase().contains(q) ||
-                entry.type.labelRu.lowercase().contains(q)
+                entry.displayLabel.lowercase().contains(q)
             matchesFilter && matchesQuery
         }.let { list ->
             if (filter == NotesFilter.PAST) list.reversed() else list
@@ -278,7 +278,7 @@ private fun NoteItemCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalScheduleColors.current
-    val palette = colors.paletteFor(entry.type)
+    val palette = colors.paletteFor(entry.type, entry.customColorKey)
     val cardBorder by animateColorAsState(
         targetValue = if (!entry.isRead) colors.noteDot.copy(alpha = 0.55f) else colors.border,
         animationSpec = tween(220),
@@ -366,9 +366,9 @@ private fun NoteItemCard(
                 ) {
                     Text(
                         text = if (entry.hours > 0) {
-                            "${entry.type.shortRu} • ${ScheduleEngine.formatHours(entry.hours)}ч"
+                            "${entry.displayShortLabel} • ${ScheduleEngine.formatHours(entry.hours)}ч"
                         } else {
-                            entry.type.shortRu
+                            entry.displayShortLabel
                         },
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -387,7 +387,7 @@ private fun NoteItemCard(
                             text = "Сегодня",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.onPrimary,
                         )
                     }
                 }

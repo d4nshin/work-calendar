@@ -3,6 +3,7 @@ package com.example.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -14,11 +15,14 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -75,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.model.CustomDayPreset
 import com.example.model.MonthStats
 import com.example.model.ResolvedDay
 import com.example.model.SalaryBreakdown
@@ -166,6 +171,7 @@ fun CalendarTab(
             BatchSelectionBar(
                 selectedCount = uiState.selectedDates.size,
                 canFillRange = uiState.selectedDates.size >= 2,
+                recentCustomDays = uiState.persisted.recentCustomDays,
                 onFillRange = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.fillRangeBetweenSelected()
@@ -173,6 +179,15 @@ fun CalendarTab(
                 onApplyShift = { shift ->
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.applyShiftToSelected(shift)
+                },
+                onApplyCustomPreset = { preset ->
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.applyShiftToSelected(
+                        type = ShiftType.CUSTOM,
+                        customLabel = preset.name,
+                        customColorKey = preset.colorKey,
+                        customHours = preset.defaultHours,
+                    )
                 },
                 onResetSelected = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -394,7 +409,7 @@ private fun TodayHeroBanner(
 ) {
     val colors = LocalScheduleColors.current
     val todayDay = summary.todayDay
-    val palette = colors.paletteFor(todayDay.type)
+    val palette = colors.paletteFor(todayDay)
 
     val gradient = Brush.horizontalGradient(
         colors = listOf(
@@ -407,9 +422,10 @@ private fun TodayHeroBanner(
         Modifier
             .fillMaxWidth()
             .liquidGlassSurface(
-                cornerRadius = 28.dp,
-                tint = Color(0x36141C2A),
-                highlightStrength = 1.15f,
+                cornerRadius = 24.dp,
+                tint = Color(0x36151822),
+                highlightStrength = 1.05f,
+                accentRim = palette.border,
             )
             .springScaleClickable(pressedScale = 0.975f, onClick = onClickToday)
             .testTag("today_hero_banner")
@@ -449,10 +465,12 @@ private fun TodayHeroBanner(
                     )
                 }
                 Text(
-                    text = todayDay.type.labelRu,
+                    text = todayDay.displayLabel,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (todayDay.hours > 0.0) {
                     Text(
@@ -468,10 +486,10 @@ private fun TodayHeroBanner(
 
             val statusSubtitle = buildString {
                 todayDay.timeRange?.let { append("$it  •  ") }
-                if (todayDay.type.isWorking) {
+                if (todayDay.isEffectiveWorking) {
                     val daysToOff = summary.nextOffDaysAhead
                     when (daysToOff) {
-                        null -> append("Завтра: ${summary.tomorrowDay.type.labelRu}")
+                        null -> append("Завтра: ${summary.tomorrowDay.displayLabel}")
                         1 -> append("Завтра выходной")
                         else -> append("До выходного: $daysToOff дн.")
                     }
@@ -479,9 +497,9 @@ private fun TodayHeroBanner(
                     val nextWork = summary.nextWorkDay
                     if (nextWork != null) {
                         val wd = SimpleDate.WEEKDAYS_SHORT[nextWork.date.dayOfWeek - 1]
-                        append("Следующая смена: $wd, ${nextWork.date.shortDateRu()} (${nextWork.type.shortRu})")
+                        append("Следующая смена: $wd, ${nextWork.date.shortDateRu()} (${nextWork.displayShortLabel})")
                     } else {
-                        append("Завтра: ${summary.tomorrowDay.type.labelRu}")
+                        append("Завтра: ${summary.tomorrowDay.displayLabel}")
                     }
                 }
             }
@@ -511,8 +529,10 @@ private fun TodayHeroBanner(
 private fun BatchSelectionBar(
     selectedCount: Int,
     canFillRange: Boolean,
+    recentCustomDays: List<CustomDayPreset>,
     onFillRange: () -> Unit,
     onApplyShift: (ShiftType) -> Unit,
+    onApplyCustomPreset: (CustomDayPreset) -> Unit,
     onResetSelected: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -585,20 +605,65 @@ private fun BatchSelectionBar(
                 )
                 quickBatchOrder.forEach { shift ->
                     val palette = colors.paletteFor(shift)
-                    Box(
-                        modifier = Modifier
+                    val chipMod = if (colors.isLiquidGlass) {
+                        Modifier
+                            .mosaicGlassTile(
+                                cornerRadius = 11.dp,
+                                fillTint = palette.bg,
+                                rimColor = palette.border,
+                                highlightStrength = 0.85f,
+                            )
+                            .springScaleClickable(pressedScale = 0.94f) { onApplyShift(shift) }
+                            .testTag("batch_apply_${shift.key}")
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    } else {
+                        Modifier
                             .clip(RoundedCornerShape(9.dp))
                             .background(palette.bg)
                             .border(1.dp, palette.border, RoundedCornerShape(9.dp))
                             .clickable { onApplyShift(shift) }
                             .testTag("batch_apply_${shift.key}")
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                    ) {
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    }
+                    Box(modifier = chipMod) {
                         Text(
                             text = shift.labelRu,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = palette.text,
+                        )
+                    }
+                }
+                recentCustomDays.forEach { preset ->
+                    val palette = colors.paletteFor(ShiftType.CUSTOM, preset.colorKey)
+                    val chipMod = if (colors.isLiquidGlass) {
+                        Modifier
+                            .mosaicGlassTile(
+                                cornerRadius = 11.dp,
+                                fillTint = palette.bg,
+                                rimColor = palette.border,
+                                highlightStrength = 0.88f,
+                            )
+                            .springScaleClickable(pressedScale = 0.94f) { onApplyCustomPreset(preset) }
+                            .testTag("batch_apply_custom_${preset.id}")
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    } else {
+                        Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(palette.bg)
+                            .border(1.dp, palette.border, RoundedCornerShape(9.dp))
+                            .clickable { onApplyCustomPreset(preset) }
+                            .testTag("batch_apply_custom_${preset.id}")
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    }
+                    Box(modifier = chipMod) {
+                        Text(
+                            text = preset.name,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -618,7 +683,9 @@ private fun CalendarDayCell(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalScheduleColors.current
-    val palette = colors.paletteFor(day.type)
+    val palette = colors.paletteFor(day)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
 
     val borderWidth = when {
         isSelected -> 2.dp
@@ -640,15 +707,61 @@ private fun CalendarDayCell(
         animationSpec = tween(180),
         label = "cell_bg",
     )
+    val pressProgress by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 560f),
+        label = "cell_press_progress",
+    )
     val cellScale by animateFloatAsState(
-        targetValue = if (isSelected) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = 480f),
+        targetValue = when {
+            isPressed && colors.isLiquidGlass -> 0.935f
+            isPressed -> 0.96f
+            isSelected -> 0.96f
+            else -> 1f
+        },
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 500f),
         label = "cell_scale",
+    )
+    val pressDepthY by animateDpAsState(
+        targetValue = if (isPressed && colors.isLiquidGlass) 1.5.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 560f),
+        label = "cell_press_depth",
     )
     val cellCorner = if (colors.isLiquidGlass) 13.dp else 10.dp
 
-    Box(
-        modifier = modifier
+    val surfaceModifier = if (colors.isLiquidGlass) {
+        modifier
+            .graphicsLayer {
+                scaleX = cellScale
+                scaleY = cellScale
+                translationY = pressDepthY.toPx()
+            }
+            .heightIn(min = 58.dp)
+            .alpha(if (day.isOtherMonth) 0.38f else 1f)
+            .mosaicGlassTile(
+                cornerRadius = cellCorner,
+                fillTint = animatedBgColor,
+                rimColor = animatedBorderColor,
+                pressProgress = pressProgress,
+                highlightStrength = if (day.type == ShiftType.OFF && !isSelected && !day.isToday) 0.52f else 1.0f,
+            )
+            .then(
+                if (isSelected || day.isToday || isWeekHighlighted) {
+                    Modifier.border(borderWidth, animatedBorderColor, RoundedCornerShape(cellCorner))
+                } else {
+                    Modifier
+                }
+            )
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .testTag("day_cell_${day.date.toKey()}")
+            .padding(horizontal = 3.5.dp, vertical = 5.dp)
+    } else {
+        modifier
             .graphicsLayer {
                 scaleX = cellScale
                 scaleY = cellScale
@@ -659,12 +772,16 @@ private fun CalendarDayCell(
             .background(animatedBgColor)
             .border(borderWidth, animatedBorderColor, RoundedCornerShape(cellCorner))
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
             .testTag("day_cell_${day.date.toKey()}")
-            .padding(horizontal = 4.dp, vertical = 5.dp),
-    ) {
+            .padding(horizontal = 3.5.dp, vertical = 5.dp)
+    }
+
+    Box(modifier = surfaceModifier) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.SpaceBetween,
@@ -689,19 +806,21 @@ private fun CalendarDayCell(
                             palette.text
                         },
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.5.sp,
-                        lineHeight = 15.sp,
+                        fontSize = 12.5.sp,
+                        lineHeight = 14.sp,
                         maxLines = 1,
+                        softWrap = false,
                     )
                     if (!isCustomHoliday && day.holidayName != null && !day.isOtherMonth) {
                         Box(
                             modifier = Modifier
-                                .size(4.5.dp)
+                                .size(4.dp)
                                 .clip(CircleShape)
                                 .background(colors.danger)
                         )
                     }
                 }
+                Spacer(modifier = Modifier.width(2.dp))
                 if (isSelected) {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
@@ -714,9 +833,11 @@ private fun CalendarDayCell(
                         text = "${ScheduleEngine.formatHours(day.hours)}ч",
                         color = if (day.isCustomHours) colors.customHr else palette.text.copy(alpha = 0.85f),
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
+                        fontSize = 9.sp,
+                        letterSpacing = (-0.4).sp,
+                        lineHeight = 11.sp,
                         maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -729,7 +850,7 @@ private fun CalendarDayCell(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = day.type.shortRu,
+                    text = day.displayShortLabel,
                     color = palette.text,
                     fontSize = 9.5.sp,
                     letterSpacing = (-0.2).sp,

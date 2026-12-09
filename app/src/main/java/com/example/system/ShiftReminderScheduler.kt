@@ -101,11 +101,11 @@ object ShiftReminderScheduler {
         val tomorrow = today.plusDays(1)
         val tomorrowDay = ScheduleEngine.resolveDay(tomorrow, state, tomorrow.month, today)
 
-        if (!forceShow && state.reminders.workDaysOnly && !tomorrowDay.type.isWorking) {
+        if (!forceShow && state.reminders.workDaysOnly && !tomorrowDay.isEffectiveWorking) {
             return false
         }
 
-        val title = "Завтра (${tomorrow.shortDateRu()}): ${tomorrowDay.type.labelRu}"
+        val title = "Завтра (${tomorrow.shortDateRu()}): ${tomorrowDay.displayLabel}"
         val body = buildString {
             if (tomorrowDay.hours > 0.0) {
                 append("${ScheduleEngine.formatHours(tomorrowDay.hours)} ч")

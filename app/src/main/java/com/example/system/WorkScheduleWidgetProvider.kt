@@ -70,7 +70,7 @@ class WorkScheduleWidgetProvider : AppWidgetProvider() {
 
                     views.setTextViewText(
                         R.id.widget_today_title,
-                        "Сегодня: ${todayDay.type.labelRu}",
+                        "Сегодня: ${todayDay.displayLabel}",
                     )
                     views.setTextColor(R.id.widget_today_title, style.titleColor)
 
@@ -103,8 +103,8 @@ class WorkScheduleWidgetProvider : AppWidgetProvider() {
                         views.setInt(chipBoxIds[i], "setBackgroundResource", style.chipDrawableRes)
                         views.setTextViewText(dateViewIds[i], "$wd ${d.day}")
                         views.setTextColor(dateViewIds[i], style.mutedColor)
-                        views.setTextViewText(shiftViewIds[i], resolved.type.shortRu)
-                        views.setTextColor(shiftViewIds[i], style.shiftColor(resolved.type))
+                        views.setTextViewText(shiftViewIds[i], resolved.displayShortLabel)
+                        views.setTextColor(shiftViewIds[i], style.shiftColor(resolved))
                     }
 
                     appWidgetManager.updateAppWidget(widgetId, views)

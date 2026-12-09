@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.ScheduleExporter
 import com.example.data.ScheduleStorage
 import com.example.model.AccentPalette
+import com.example.model.CustomDayColor
+import com.example.model.CustomDayPreset
 import com.example.model.CyclicPreset
 import com.example.model.DayOverride
 import com.example.model.MonthStats
@@ -81,6 +83,7 @@ data class WorkScheduleUiState(
     val isNormDialogOpen: Boolean = false,
     val isAppearanceSheetOpen: Boolean = false,
     val isShareSheetOpen: Boolean = false,
+    val isDockHidden: Boolean = false,
 )
 
 private data class NavState(
@@ -95,6 +98,7 @@ private data class NavState(
     val isNormDialogOpen: Boolean = false,
     val isAppearanceSheetOpen: Boolean = false,
     val isShareSheetOpen: Boolean = false,
+    val isDockHidden: Boolean = false,
 )
 
 class WorkScheduleViewModel(application: Application) : AndroidViewModel(application) {
@@ -161,6 +165,7 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
             isNormDialogOpen = nav.isNormDialogOpen,
             isAppearanceSheetOpen = nav.isAppearanceSheetOpen,
             isShareSheetOpen = nav.isShareSheetOpen,
+            isDockHidden = nav.isDockHidden,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -227,6 +232,14 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
                 selectedDates = if (tab != AppTab.CALENDAR) emptySet() else it.selectedDates,
             )
         }
+    }
+
+    fun setDockHidden(hidden: Boolean) {
+        navState.update { it.copy(isDockHidden = hidden) }
+    }
+
+    fun toggleDockHidden() {
+        navState.update { it.copy(isDockHidden = !it.isDockHidden) }
     }
 
     fun setDisplayMonth(year: Int, month: Int) {
@@ -346,16 +359,33 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
         navState.update { it.copy(editingDate = null) }
     }
 
-    fun saveDayEdit(date: SimpleDate, selectedType: ShiftType, hours: Double, note: String) {
+    fun saveDayEdit(
+        date: SimpleDate,
+        selectedType: ShiftType,
+        hours: Double,
+        note: String,
+        customLabel: String = "",
+        customColorKey: String? = null,
+    ) {
         val clampedHours = hours.coerceIn(0.0, 24.0)
         val cleanNote = note.trim()
+        val cleanCustomLabel = if (selectedType == ShiftType.CUSTOM) customLabel.trim().take(20) else ""
+        val resolvedColorKey = if (selectedType == ShiftType.CUSTOM) {
+            CustomDayColor.fromKey(customColorKey).key
+        } else null
 
         updatePersisted { state ->
             val baseType = ScheduleEngine.resolveBaseShift(date, state.schedule)
             val defaultForSelected = state.defaultHours.forType(selectedType)
 
-            val overrideType = if (selectedType != baseType) selectedType else null
-            val overrideHours = if (abs(clampedHours - defaultForSelected) > 0.001) clampedHours else null
+            val overrideType = if (selectedType == ShiftType.CUSTOM || selectedType != baseType) selectedType else null
+            val overrideHours = if (selectedType == ShiftType.CUSTOM) {
+                clampedHours
+            } else if (abs(clampedHours - defaultForSelected) > 0.001) {
+                clampedHours
+            } else {
+                null
+            }
 
             val existing = state.overrides[date.toKey()]
             val preserveRead = existing != null && existing.note.trim() == cleanNote && existing.noteRead && cleanNote.isNotEmpty()
@@ -365,6 +395,8 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
                 hours = overrideHours,
                 note = cleanNote,
                 noteRead = preserveRead,
+                customLabel = cleanCustomLabel,
+                customColorKey = resolvedColorKey,
             )
             val nextOverrides = state.overrides.toMutableMap()
             if (override.isEmpty()) {
@@ -372,9 +404,72 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
             } else {
                 nextOverrides[date.toKey()] = override
             }
-            state.copy(overrides = nextOverrides)
+
+            val nextRecents = if (selectedType == ShiftType.CUSTOM && cleanCustomLabel.isNotEmpty()) {
+                upsertRecentCustomDay(
+                    current = state.recentCustomDays,
+                    name = cleanCustomLabel,
+                    colorKey = resolvedColorKey ?: CustomDayColor.AMETHYST.key,
+                    defaultHours = clampedHours,
+                )
+            } else {
+                state.recentCustomDays
+            }
+
+            state.copy(
+                overrides = nextOverrides,
+                recentCustomDays = nextRecents,
+            )
         }
         closeDayEditor()
+    }
+
+    fun updateCustomDayPreset(
+        id: String,
+        name: String,
+        colorKey: String,
+        defaultHours: Double? = null,
+    ) {
+        val cleanName = name.trim().take(20)
+        if (cleanName.isEmpty()) return
+        val validColor = CustomDayColor.fromKey(colorKey).key
+        updatePersisted { state ->
+            val next = state.recentCustomDays.map { preset ->
+                if (preset.id == id) {
+                    preset.copy(
+                        name = cleanName,
+                        colorKey = validColor,
+                        defaultHours = defaultHours?.coerceIn(0.0, 24.0) ?: preset.defaultHours,
+                    )
+                } else {
+                    preset
+                }
+            }
+            state.copy(recentCustomDays = next)
+        }
+    }
+
+    fun deleteCustomDayPreset(id: String) {
+        updatePersisted { state ->
+            state.copy(recentCustomDays = state.recentCustomDays.filterNot { it.id == id })
+        }
+    }
+
+    private fun upsertRecentCustomDay(
+        current: List<CustomDayPreset>,
+        name: String,
+        colorKey: String,
+        defaultHours: Double,
+    ): List<CustomDayPreset> {
+        val existingMatch = current.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        val entry = CustomDayPreset(
+            id = existingMatch?.id ?: "c_${System.currentTimeMillis()}",
+            name = name,
+            colorKey = colorKey,
+            defaultHours = defaultHours,
+        )
+        val filtered = current.filterNot { it.id == entry.id || it.name.equals(name, ignoreCase = true) }
+        return (listOf(entry) + filtered).take(10)
     }
 
     fun resetDayOverride(date: SimpleDate) {
@@ -467,9 +562,17 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
         navState.update { it.copy(selectionMode = false, selectedDates = emptySet()) }
     }
 
-    fun applyShiftToSelected(type: ShiftType) {
+    fun applyShiftToSelected(
+        type: ShiftType,
+        customLabel: String = "",
+        customColorKey: String? = null,
+        customHours: Double? = null,
+    ) {
         val dates = navState.value.selectedDates
         if (dates.isEmpty()) return
+
+        val cleanLabel = if (type == ShiftType.CUSTOM) customLabel.trim().take(20) else ""
+        val validColor = if (type == ShiftType.CUSTOM) CustomDayColor.fromKey(customColorKey).key else null
 
         updatePersisted { state ->
             val nextOverrides = state.overrides.toMutableMap()
@@ -479,17 +582,32 @@ class WorkScheduleViewModel(application: Application) : AndroidViewModel(applica
                 val existingNote = existing?.note.orEmpty()
                 val existingRead = existing?.noteRead == true
                 val baseType = ScheduleEngine.resolveBaseShift(date, state.schedule)
-                val overrideType = if (type != baseType) type else null
+                val overrideType = if (type == ShiftType.CUSTOM || type != baseType) type else null
                 val ov = DayOverride(
                     type = overrideType,
-                    hours = null, // use default hours for applied shift type
+                    hours = if (type == ShiftType.CUSTOM) (customHours ?: 0.0).coerceIn(0.0, 24.0) else null,
                     note = existingNote,
                     noteRead = existingRead && existingNote.isNotBlank(),
+                    customLabel = cleanLabel,
+                    customColorKey = validColor,
                 )
                 if (ov.isEmpty()) nextOverrides.remove(key)
                 else nextOverrides[key] = ov
             }
-            state.copy(overrides = nextOverrides)
+            val nextRecents = if (type == ShiftType.CUSTOM && cleanLabel.isNotEmpty()) {
+                upsertRecentCustomDay(
+                    current = state.recentCustomDays,
+                    name = cleanLabel,
+                    colorKey = validColor ?: CustomDayColor.AMETHYST.key,
+                    defaultHours = (customHours ?: 0.0).coerceIn(0.0, 24.0),
+                )
+            } else {
+                state.recentCustomDays
+            }
+            state.copy(
+                overrides = nextOverrides,
+                recentCustomDays = nextRecents,
+            )
         }
         clearSelection()
     }

@@ -3,6 +3,7 @@ package com.example.model
 import androidx.compose.runtime.Immutable
 import com.example.ui.theme.ScheduleColors
 import com.example.ui.theme.ShiftPalette
+import com.example.ui.theme.customDayPalette
 
 enum class ThemeMode(val key: String, val labelRu: String) {
     AUTO("auto", "Авто"),
@@ -29,17 +30,43 @@ enum class ThemeMode(val key: String, val labelRu: String) {
 
 enum class AccentPalette(val key: String, val labelRu: String) {
     GRAPHITE("graphite", "Графит"),
-    EMERALD("emerald", "Изумруд"),
+    EMERALD("emerald", "Малахит"),
     AMBER("amber", "Янтарь"),
-    INDIGO("indigo", "Индиго"),
-    TEAL("teal", "Бирюза"),
-    CORAL("coral", "Терракота");
+    INDIGO("indigo", "Сапфир"),
+    AMETHYST("amethyst", "Аметист"),
+    CORAL("coral", "Рубин");
 
     companion object {
-        fun fromKey(key: String?): AccentPalette =
-            entries.firstOrNull { it.key == key } ?: GRAPHITE
+        fun fromKey(key: String?): AccentPalette {
+            if (key == "teal") return AMETHYST
+            return entries.firstOrNull { it.key == key } ?: GRAPHITE
+        }
     }
 }
+
+enum class CustomDayColor(val key: String, val labelRu: String) {
+    RUBY("ruby", "Рубин"),
+    AMBER("amber", "Янтарь"),
+    GOLD("gold", "Золото"),
+    MALACHITE("malachite", "Малахит"),
+    TEAL("teal", "Бирюза"),
+    SAPPHIRE("sapphire", "Сапфир"),
+    AMETHYST("amethyst", "Аметист"),
+    GRAPHITE("graphite", "Графит");
+
+    companion object {
+        fun fromKey(key: String?): CustomDayColor =
+            entries.firstOrNull { it.key == key } ?: AMETHYST
+    }
+}
+
+@Immutable
+data class CustomDayPreset(
+    val id: String,
+    val name: String,
+    val colorKey: String,
+    val defaultHours: Double = 0.0,
+)
 
 enum class ShiftType(
     val key: String,
@@ -56,7 +83,8 @@ enum class ShiftType(
     OFF("off", "Выходной", "Вых", 0.0, false),
     VACATION("vacation", "Отпуск", "Отп", 0.0, false),
     SICK("sick", "Больничный", "Бол", 0.0, false),
-    HOLIDAY("holiday", "Праздник", "Празд", 0.0, false);
+    HOLIDAY("holiday", "Праздник", "Празд", 0.0, false),
+    CUSTOM("custom", "Свой", "Свой", 0.0, false);
 
     companion object {
         fun fromKey(key: String?): ShiftType? =
@@ -67,7 +95,7 @@ enum class ShiftType(
     }
 }
 
-fun ScheduleColors.paletteFor(type: ShiftType): ShiftPalette = when (type) {
+fun ScheduleColors.paletteFor(type: ShiftType, customColorKey: String? = null): ShiftPalette = when (type) {
     ShiftType.DAY -> day
     ShiftType.NIGHT -> night
     ShiftType.FULL -> full
@@ -77,7 +105,11 @@ fun ScheduleColors.paletteFor(type: ShiftType): ShiftPalette = when (type) {
     ShiftType.VACATION -> vacation
     ShiftType.SICK -> sick
     ShiftType.HOLIDAY -> holiday
+    ShiftType.CUSTOM -> customDayPalette(CustomDayColor.fromKey(customColorKey), this)
 }
+
+fun ScheduleColors.paletteFor(day: ResolvedDay): ShiftPalette =
+    paletteFor(day.type, day.customColorKey)
 
 enum class ScheduleMode(val key: String, val labelRu: String) {
     CYCLIC("cyclic", "Цикличный"),
@@ -122,7 +154,13 @@ data class DefaultHours(
         ShiftType.NIGHT -> night
         ShiftType.FULL -> full
         ShiftType.EXTRA -> extra
-        ShiftType.SLEEP, ShiftType.OFF, ShiftType.VACATION, ShiftType.SICK, ShiftType.HOLIDAY -> 0.0
+        ShiftType.SLEEP,
+        ShiftType.OFF,
+        ShiftType.VACATION,
+        ShiftType.SICK,
+        ShiftType.HOLIDAY,
+        ShiftType.CUSTOM,
+        -> 0.0
     }
 }
 
@@ -148,8 +186,11 @@ data class DayOverride(
     val hours: Double? = null,
     val note: String = "",
     val noteRead: Boolean = false,
+    val customLabel: String = "",
+    val customColorKey: String? = null,
 ) {
-    fun isEmpty(): Boolean = type == null && hours == null && note.isBlank()
+    fun isEmpty(): Boolean =
+        type == null && hours == null && note.isBlank() && customLabel.isBlank() && customColorKey == null
 }
 
 enum class PayMode(val key: String, val labelRu: String) {
@@ -218,6 +259,7 @@ data class PersistedAppState(
     val showHolidays: Boolean = true,
     val customMonthlyTargets: Map<String, Double> = emptyMap(),
     val weeklyTargetHours: Double = 40.0,
+    val recentCustomDays: List<CustomDayPreset> = emptyList(),
 )
 
 data class CyclicPreset(

@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AccentPalette
+import com.example.model.CustomDayColor
+import com.example.model.CustomDayPreset
 import com.example.model.DayOverride
 import com.example.model.DefaultHours
 import com.example.model.PayMode
@@ -52,7 +54,7 @@ class ScheduleStorage(private val context: Context) {
     companion object {
         fun encodeState(state: PersistedAppState, pretty: Boolean = false): String {
             val root = JSONObject()
-            root.put("version", 3)
+            root.put("version", 4)
             root.put("themeMode", state.themeMode.key)
             root.put("accentPalette", state.accentPalette.key)
             root.put("showHolidays", state.showHolidays)
@@ -89,9 +91,30 @@ class ScheduleStorage(private val context: Context) {
                                         put("note", ov.note)
                                         if (ov.noteRead) put("noteRead", true)
                                     }
+                                    if (ov.customLabel.isNotBlank()) {
+                                        put("customLabel", ov.customLabel)
+                                    }
+                                    if (ov.customColorKey != null) {
+                                        put("customColorKey", ov.customColorKey)
+                                    }
                                 }
                             )
                         }
+                    }
+                }
+            )
+            root.put(
+                "recentCustomDays",
+                JSONArray().apply {
+                    state.recentCustomDays.forEach { preset ->
+                        put(
+                            JSONObject().apply {
+                                put("id", preset.id)
+                                put("name", preset.name)
+                                put("colorKey", preset.colorKey)
+                                put("defaultHours", preset.defaultHours)
+                            }
+                        )
                     }
                 }
             )
@@ -192,10 +215,45 @@ class ScheduleStorage(private val context: Context) {
                         } else null
                         val note = item.optString("note", "")
                         val noteRead = item.optBoolean("noteRead", false) && note.isNotBlank()
-                        val ov = DayOverride(type = type, hours = hours, note = note, noteRead = noteRead)
+                        val customLabel = item.optString("customLabel", "").trim().take(20)
+                        val customColorKey = if (item.has("customColorKey") && !item.isNull("customColorKey")) {
+                            CustomDayColor.fromKey(item.optString("customColorKey")).key
+                        } else null
+                        val ov = DayOverride(
+                            type = type,
+                            hours = hours,
+                            note = note,
+                            noteRead = noteRead,
+                            customLabel = customLabel,
+                            customColorKey = customColorKey,
+                        )
                         if (!ov.isEmpty()) {
                             overrides[dateKey] = ov
                         }
+                    }
+                }
+
+                val recentCustomDays = mutableListOf<CustomDayPreset>()
+                val recentArr = root.optJSONArray("recentCustomDays")
+                if (recentArr != null) {
+                    for (i in 0 until recentArr.length()) {
+                        val item = recentArr.optJSONObject(i) ?: continue
+                        val name = item.optString("name", "").trim().take(20)
+                        if (name.isEmpty()) continue
+                        val id = item.optString("id", "").ifBlank { "custom_$i" }
+                        val colorKey = CustomDayColor.fromKey(item.optString("colorKey")).key
+                        val defaultHrs = item.optDouble("defaultHours", 0.0)
+                            .takeIf { !it.isNaN() }
+                            ?.coerceIn(0.0, 24.0)
+                            ?: 0.0
+                        recentCustomDays.add(
+                            CustomDayPreset(
+                                id = id,
+                                name = name,
+                                colorKey = colorKey,
+                                defaultHours = defaultHrs,
+                            )
+                        )
                     }
                 }
 
@@ -269,6 +327,7 @@ class ScheduleStorage(private val context: Context) {
                     showHolidays = showHolidays,
                     customMonthlyTargets = customMonthlyTargets,
                     weeklyTargetHours = weeklyTargetHours,
+                    recentCustomDays = recentCustomDays,
                 )
             } catch (_: Exception) {
                 null

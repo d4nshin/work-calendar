@@ -281,24 +281,25 @@ object CalendarImageExporter {
         }
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
-        val presentTypes = linkedSetOf<ShiftType>()
+        val presentLegend = linkedMapOf<String, Int>()
 
         weeks.forEachIndexed { rowIdx, week ->
             val top = yGridTop + rowIdx * (cellH + cellGap)
             week.days.forEachIndexed { colIdx, day ->
                 val left = padOuter + colIdx * (cellW + cellGap)
                 val rect = RectF(left, top, left + cellW, top + cellH)
-                val isFreeDay = !day.type.isWorking
+                val isFreeDay = !day.isEffectiveWorking
+                val dayPalette = colors.paletteFor(day)
 
                 if (!day.isOtherMonth) {
-                    presentTypes.add(day.type)
+                    presentLegend.putIfAbsent(day.displayLabel, dayPalette.border.toArgb())
                 }
 
                 val alphaScale = if (day.isOtherMonth) 0.32f else 1f
 
                 when (config.dayMode) {
                     DayDisplayMode.ALL_SHIFTS -> {
-                        val pal = colors.paletteFor(day.type)
+                        val pal = dayPalette
                         cellBgPaint.color = withAlpha(pal.bg.toArgb(), alphaScale)
                         cellBorderPaint.color = withAlpha(pal.border.toArgb(), alphaScale)
                         canvas.drawRoundRect(rect, dp(18f), dp(18f), cellBgPaint)
@@ -318,7 +319,7 @@ object CalendarImageExporter {
                         } else {
                             rect.centerY() + dp(24f)
                         }
-                        canvas.drawText(day.type.shortRu, rect.centerX(), labelY, shiftCodePaint)
+                        canvas.drawText(day.displayShortLabel, rect.centerX(), labelY, shiftCodePaint)
 
                         if (config.showCellHours && day.hours > 0.0) {
                             hoursPaint.color = withAlpha(pal.text.toArgb(), alphaScale * 0.85f)
@@ -495,8 +496,8 @@ object CalendarImageExporter {
         // Compact legend row
         cursorY += dp(26f)
         val legendEntries: List<Pair<Int, String>> = when (config.dayMode) {
-            DayDisplayMode.ALL_SHIFTS -> presentTypes.take(6).map { st ->
-                colors.paletteFor(st).border.toArgb() to st.labelRu
+            DayDisplayMode.ALL_SHIFTS -> presentLegend.entries.take(6).map { (label, swatchColor) ->
+                swatchColor to label
             }
             DayDisplayMode.BUSY_FREE -> listOf(
                 colors.vacation.border.toArgb() to "Свободен",

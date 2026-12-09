@@ -34,10 +34,10 @@ object ScheduleExporter {
                 val day = ScheduleEngine.resolveDay(date, state, month, today)
                 val wd = SimpleDate.WEEKDAYS_SHORT[date.dayOfWeek - 1]
                 val hrStr = if (day.hours > 0.0) " (${ScheduleEngine.formatHours(day.hours)}ч)" else ""
-                val timeStr = if (day.type.isWorking && day.timeRange != null) " ${day.timeRange}" else ""
+                val timeStr = if (day.isEffectiveWorking && day.timeRange != null) " ${day.timeRange}" else ""
                 val noteStr = if (day.note.isNotEmpty()) " — ${day.note}" else ""
                 val sharedStr = if (day.isSharedOff) " [общий вых.]" else ""
-                appendLine("%02d.%02d (%s): %s%s%s%s%s".format(d, month, wd, day.type.labelRu, hrStr, timeStr, sharedStr, noteStr))
+                appendLine("%02d.%02d (%s): %s%s%s%s%s".format(d, month, wd, day.displayLabel, hrStr, timeStr, sharedStr, noteStr))
             }
         }.trimEnd()
     }
@@ -58,16 +58,17 @@ object ScheduleExporter {
         for (d in 1..daysCount) {
             val date = SimpleDate(year, month, d)
             val day = ScheduleEngine.resolveDay(date, state, month, today)
-            val includeEvent = day.type.isWorking ||
+            val includeEvent = day.isEffectiveWorking ||
                 day.type == ShiftType.VACATION ||
                 day.type == ShiftType.SICK ||
                 day.type == ShiftType.HOLIDAY ||
+                day.type == ShiftType.CUSTOM ||
                 day.note.isNotEmpty()
             if (!includeEvent) continue
 
             val uid = "shift-${date.toKey()}@grafikraboty.app"
             val summary = buildString {
-                append(day.type.labelRu)
+                append(day.displayLabel)
                 if (day.hours > 0.0) {
                     append(" (${ScheduleEngine.formatHours(day.hours)} ч)")
                 }
@@ -77,7 +78,7 @@ object ScheduleExporter {
             sb.append("UID:$uid\r\n")
             sb.append("SUMMARY:${escapeIcs(summary)}\r\n")
 
-            val parsedRange = if (day.type.isWorking) parseTimeRange(day.timeRange) else null
+            val parsedRange = if (day.isEffectiveWorking) parseTimeRange(day.timeRange) else null
             if (parsedRange != null) {
                 val (startH, startM, endH, endM) = parsedRange
                 val endDate = if (endH < startH || (endH == startH && endM <= startM)) {
